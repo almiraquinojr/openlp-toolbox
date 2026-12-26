@@ -25,7 +25,7 @@ Plays videos in a real OpenLP, and looks at the screen for black in between.
 
 It needs Windows, an installed OpenLP, and a video of 3 to 4 seconds without anything black in it. OpenLP must not be
 running. It gets its own temporary data folder and settings, so it does not touch the installed plugins. Its display is
-a small window at the top left of the screen, which must stay uncovered. It takes about a minute.
+a small window at the top left of the primary screen, which must stay uncovered. It takes about two minutes.
 """
 import ctypes
 import json
@@ -40,7 +40,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-TIME_LIMIT = 75
+TIME_LIMIT = 150
 # The sum of red, green and blue under which a pixel is black
 BLACK = 45
 SETTINGS = """[core]
@@ -77,8 +77,10 @@ stops = []
 stack_file = open(sandbox / 'stack.log', 'w')
 faulthandler.dump_traceback_later(int(os.environ['SESSION_TIME_LIMIT']) - 5, file=stack_file)
 timer = QtCore.QTimer()
-# Before the display is made
-ScreenList().current.custom_geometry = QtCore.QRect(0, 0, 640, 360)
+# Before the display is made. On the primary screen, as that is where the colours are looked at.
+screens = ScreenList()
+screens.set_display_screen(next(screen.number for screen in screens if screen.is_primary))
+screens.current.custom_geometry = QtCore.QRect(0, 0, 640, 360)
 
 
 def until(condition, seconds):
@@ -148,7 +150,7 @@ def song(title, theme='moving'):
     Registry().get('live_controller').add_service_item(item)
 
 
-def choose(is_on):
+def choose(is_on, key='theme video'):
     """As the user does, in the settings"""
     form = Registry().get('settings_form')
 
@@ -159,7 +161,7 @@ def choose(is_on):
                 form.setting_list_widget.setCurrentRow(row)
         until(lambda: False, .3)
         form.grab().save(str(sandbox / 'settings.png'))
-        tab.check_boxes['theme video'].setChecked(is_on)
+        tab.check_boxes[key].setChecked(is_on)
         form.accept()
     QtCore.QTimer.singleShot(500, answer)
     form.exec()
@@ -188,10 +190,33 @@ def scenario():
     library.validate_and_load([video])
     library.list_view.topLevelItem(0).setSelected(True)
     library.list_view.setCurrentItem(library.list_view.topLevelItem(0))
-    library.go_live()
-    # OpenLP waits for the play button with these
-    Registry().get('media_controller').media_play(Registry().get('live_controller'))
+    media_controller, live = Registry().get('media_controller'), Registry().get('live_controller')
+
+    def play_media():
+        library.go_live()
+        # OpenLP waits for the play button with these
+        media_controller.media_play(live)
+
+    def press_loop():
+        media_controller.media_loop(live)
+    play_media()
     watch('media', 6)
+    press_loop()
+    choose(False, 'media loop')
+    play_media()
+    watch('loop, off', 6)
+    choose(True, 'media loop')
+    play_media()
+    watch('loop', 6)
+    watch('loop ends', 6, press_loop)
+    media_controller.media_play(live)
+    watch('loop begins', 6, press_loop)
+    media_controller.media_pause(live)
+    media_controller.media_play(live)
+    # OpenLP itself can show a black frame when a video goes on after a pause
+    until(lambda: False, .5)
+    watch('loop paused', 5)
+    press_loop()
     song('after media')
     watch('after media', 5)
     choose(False)
@@ -301,12 +326,20 @@ def play(sandbox, video, openlp_exe):
         check(phase['black'] == 0 and phase['playing'], f'{name}: without black')
         check(phase['time before'] <= phase['time after'] < phase['time before'] + 1500 or phase['loops'],
               f'{name}: the video goes on where it was', phase)
-    songs = [name for name in phases if name != 'media']
+    songs = [name for name in phases if name != 'media' and not name.startswith('loop')]
     check(all(phases[name]['lyrics'] for name in songs), 'the lyrics are in front of the video',
           [name for name in songs if not phases[name]['lyrics']])
     check(phases['other video']['playing'], 'another video is loaded')
     check(phases['media']['loops'] == 0 and phases['media']['ends'] == 1 and not phases['media']['playing'],
           'a video of the Media plugin plays once')
+    check(phases['loop, off']['ends'] > 0 and phases['loop, off']['black'] > 0,
+          'without the tweak, the screen goes black when media loops')
+    for name in ('loop', 'loop begins', 'loop paused'):
+        phase = phases[name]
+        check(phase['loops'] > 0 and phase['playing'], f'{name}: the video loops')
+        check(phase['ends'] == 0 and phase['black'] == 0, f'{name}: without black')
+    check(phases['loop ends']['loops'] == 0 and phases['loop ends']['ends'] == 1 and
+          not phases['loop ends']['playing'], 'a video ends after looping is turned off')
     check(phases['off again']['ends'] > 0, 'turning the tweak off gives back what OpenLP does')
 
 
