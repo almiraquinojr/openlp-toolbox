@@ -35,9 +35,10 @@ class NumberField(QtWidgets.QWidget):
     """
     edited = QtCore.pyqtSignal(object)
 
-    def __init__(self, low, high, suffix='', slider_to=None):
+    def __init__(self, low, high, suffix='', slider_to=None, decimals=0):
         """
         :param slider_to: The end of the slider, when that is before the highest number.
+        :param decimals: How many decimals the number can have. The slider only has whole numbers.
         """
         super().__init__()
         layout = QtWidgets.QHBoxLayout(self)
@@ -45,7 +46,9 @@ class NumberField(QtWidgets.QWidget):
         self.slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self.slider.setRange(low, slider_to or high)
         self.slider.setMinimumWidth(40)
-        self.spin = QtWidgets.QSpinBox()
+        self.spin = QtWidgets.QDoubleSpinBox() if decimals else QtWidgets.QSpinBox()
+        if decimals:
+            self.spin.setDecimals(decimals)
         self.spin.setRange(low, high)
         self.spin.setSuffix(suffix)
         layout.addWidget(self.slider, 1)
@@ -57,24 +60,27 @@ class NumberField(QtWidgets.QWidget):
         """
         The slider was moved.
         """
-        # Not when the slider only follows a number after its end
-        if value != min(self.spin.value(), self.slider.maximum()):
+        # Not when the slider only follows a number after its end, or with decimals
+        if value != min(round(self.spin.value()), self.slider.maximum()):
             self.spin.setValue(value)
 
     def _on_spin(self, value):
         """
         The number was changed, by the user or with the slider.
         """
-        self.slider.setValue(value)
+        self.slider.setValue(round(value))
         self.edited.emit(value)
 
     def set_value(self, value):
         """
         Show a value, without telling that it was edited.
         """
-        for widget in (self.spin, self.slider):
+        # Qt does not take 2.0 for a whole number
+        whole = round(value)
+        for widget, number in ((self.spin, value if isinstance(self.spin, QtWidgets.QDoubleSpinBox) else whole),
+                               (self.slider, whole)):
             widget.blockSignals(True)
-            widget.setValue(value)
+            widget.setValue(number)
             widget.blockSignals(False)
 
 

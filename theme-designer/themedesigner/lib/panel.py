@@ -255,7 +255,8 @@ class AreaPanel(Fields, QtWidgets.QTabWidget):
         # OpenLP has what is added to the usual height
         self.add(form, tr('Line height:'), font + 'line_adjustment', NumberField(10, 350, ' %', 250),
                  lambda value: value + 100, lambda value: value - 100)
-        self.add(form, tr('Letters:'), font + 'letter_adjustment', NumberField(-50, 250, ' px', 50))
+        # OpenLP's wizard also has decimals here
+        self.add(form, tr('Letters:'), font + 'letter_adjustment', NumberField(-50, 250, ' px', 50, decimals=2))
         if self.area == MAIN:
             for name, title, high in (('outline', tr('Outline'), 20), ('shadow', tr('Shadow'), 50)):
                 group = self.add(None, '', font + name, GroupField(title))
