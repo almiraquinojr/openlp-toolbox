@@ -40,6 +40,7 @@ from openlp.core.ui.style import is_ui_theme_dark
 from openlp.core.version import get_version
 
 from .lib.hiddenvideo import HiddenVideo
+from .lib.medialoop import MediaLoop
 from .lib.serviceupdate import ServiceUpdate
 from .lib.themevideo import ThemeVideo
 from .lib.tweakstab import TweaksTab
@@ -53,7 +54,7 @@ SUPPORTED_SERIES = (3, 1)
 FIRST_SUPPORTED_PATCH = 7
 
 # In the order of the settings tab
-TWEAKS = [ThemeVideo, HiddenVideo, ServiceUpdate]
+TWEAKS = [ThemeVideo, MediaLoop, HiddenVideo, ServiceUpdate]
 
 # Settings.value() raises KeyError for unknown keys, and State reads the status while the plugin is constructed
 Settings.extend_default_settings({

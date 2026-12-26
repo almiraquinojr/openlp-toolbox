@@ -26,10 +26,22 @@ every next song. With this tweak:
 Turn on *Start Live items automatically* in *Settings > Configure OpenLP > Media*. Without that, OpenLP waits for the play
 button with every song, with or without this tweak.
 
-Videos of the *Media* plugin are not changed: they only loop when you choose that. So if you put `--input-repeat` in
-*VLC arguments* in *Settings > Configure OpenLP > Media*, which loops every video, take it out.
+If you put `--input-repeat` in *VLC arguments* in *Settings > Configure OpenLP > Media*, which loops every video, take it
+out.
 
 After turning it on, it applies from the next song. It is not for themes with a live stream.
+
+### No black screen when media loops
+
+On from the start. The same for videos of the *Media* plugin: when the loop button of the live item is on, OpenLP makes
+the screen black for a moment each time the video starts again. With this tweak, VLC repeats the video by itself.
+
+- A video still only loops when you choose that, with OpenLP's own loop button.
+- You can turn the loop button on or off while the video plays. When you turn it off, the video ends at its next end.
+  Either way, up to the last tenth of a second of the video can be left out there.
+- The preview is not changed, nor are DVDs, CDs and streams.
+
+After turning it on, it applies from the next time a video starts.
 
 ### Theme background videos come back after a hidden screen
 

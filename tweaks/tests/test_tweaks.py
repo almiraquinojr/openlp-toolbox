@@ -32,10 +32,11 @@ from PyQt5 import QtWidgets
 from openlp.core.lib.plugin import PluginStatus
 from openlp.core.lib.serviceitem import ItemCapabilities
 from openlp.core.ui import DisplayControllerType, HideMode
-from openlp.core.ui.media import MediaType
+from openlp.core.ui.media import MediaType, VlCState
 from openlp.core.ui.media.vlcplayerpl import VlcPlayerPL
 from tweaks import tweaksplugin
 from tweaks.lib.hiddenvideo import HiddenVideo
+from tweaks.lib.medialoop import MediaLoop
 from tweaks.lib.themevideo import ThemeVideo
 from tweaks.lib.tweak import Tweak
 from tweaks.tweaksplugin import TweaksPlugin, is_supported
@@ -159,6 +160,7 @@ class MediaController:
         self.current_media_players = {}
         self.calls = []
         self.live_kill_timer = MagicMock(**{'isActive.return_value': False})
+        self.vlc_live_media_tick, self.vlc_live_media_stop = MagicMock(), MagicMock()
         self.live_controller = SimpleNamespace(
             controller_type=DisplayControllerType.Live, current_hide_mode=None, vlc_media=None,
             output_has_changed=MagicMock(), vlc_media_player=MagicMock(**{'is_playing.return_value': True}))
@@ -319,3 +321,130 @@ def test_turning_off_hidden_video(hide, settings):
     plugin.config_update()
     assert hide('songs', HideMode.Theme) == ['blank']
     assert hide('custom', HideMode.Theme) == [] and hide('custom', None) == []
+
+
+class LiveMedia:
+    """A video of the Media plugin that is live, 10 seconds long"""
+    def __init__(self, media, settings):
+        self.settings = settings
+        self.controller = media.live_controller
+        self.player = media.vlc_playerpl
+        self.stop = media.vlc_live_media_stop.emit
+        self.time = 0
+        self.state = VlCState.NothingSpecial
+        media.current_media_players[DisplayControllerType.Live] = self.player
+        self.controller.is_live = True
+        self.controller.media_info = SimpleNamespace(is_background=False, is_playing=False, length=10000)
+        self.controller.vlc_media = MagicMock()
+        self.controller.vlc_media_listPlayer = SimpleNamespace(get_state=lambda: self.state)
+        self.controller.vlc_media_player = MagicMock(**{'get_time.side_effect': lambda: self.time,
+                                                        'get_length.return_value': 10000})
+
+    def loop(self, is_on):
+        self.settings.setValue('media/live loop', is_on)
+
+    def play(self):
+        assert self.player.play(self.controller, None)
+        self.state, self.controller.media_info.is_playing = VlCState.Playing, True
+
+    def options(self):
+        add_option = self.controller.vlc_media.item_at_index.return_value.add_option
+        return [call.args[0] for call in add_option.call_args_list]
+
+    def seeks(self):
+        return [call.args[0] for call in self.controller.vlc_media_player.set_time.call_args_list]
+
+
+@pytest.fixture
+def live_media(media, settings, monkeypatch):
+    monkeypatch.setattr(VlcPlayerPL, 'play', lambda self, controller, output_display: True)
+    return LiveMedia(media, settings)
+
+
+@pytest.fixture
+def media_loop(live_media):
+    plugin = TweaksPlugin()
+    plugin.initialise()
+    return next(tweak for tweak in plugin.tweaks if isinstance(tweak, MediaLoop))
+
+
+@pytest.mark.parametrize('is_on, options', [(True, [':input-repeat=65535']), (False, [])])
+def test_media_repeats_when_chosen(live_media, media_loop, is_on, options):
+    live_media.loop(is_on)
+    live_media.play()
+    assert live_media.options() == options
+    live_media.time = 9800
+    media_loop.on_tick()
+    assert not media_loop.timer.isActive()
+
+
+@pytest.mark.parametrize('change', [
+    lambda controller: setattr(controller, 'is_live', False),
+    lambda controller: setattr(controller.media_info, 'is_background', True),
+])
+def test_media_loop_leaves_others_alone(live_media, media_loop, change):
+    live_media.loop(True)
+    change(live_media.controller)
+    live_media.play()
+    assert live_media.options() == []
+
+
+def test_media_ends_when_loop_is_turned_off(live_media, media_loop):
+    live_media.loop(True)
+    live_media.play()
+    live_media.loop(False)
+    live_media.time = 5000
+    media_loop.on_tick()
+    assert not media_loop.timer.isActive()
+    live_media.time = 9500
+    media_loop.on_tick()
+    assert media_loop.timer.isActive()
+    media_loop.on_near_end()
+    live_media.stop.assert_called_once_with()
+    # Played again, it does not repeat
+    live_media.state = VlCState.Stopped
+    live_media.play()
+    assert live_media.options() == [':input-repeat=65535', ':input-repeat=0']
+
+
+def test_media_goes_back_when_loop_is_turned_on(live_media, media_loop):
+    live_media.loop(False)
+    live_media.play()
+    live_media.loop(True)
+    live_media.time = 9500
+    media_loop.on_near_end()
+    assert live_media.seeks() == [0]
+    live_media.stop.assert_not_called()
+
+
+def test_paused_media_keeps_what_vlc_was_told(live_media, media_loop):
+    live_media.loop(False)
+    live_media.play()
+    live_media.state = VlCState.Paused
+    live_media.loop(True)
+    live_media.play()
+    assert live_media.options() == [] and not media_loop.is_repeating
+
+
+@pytest.mark.parametrize('change', [
+    lambda live_media: live_media.loop(True),
+    lambda live_media: setattr(live_media, 'time', 2000),
+    lambda live_media: setattr(live_media.controller.media_info, 'is_playing', False),
+    lambda live_media: setattr(live_media.controller, 'vlc_media', MagicMock()),
+])
+def test_media_is_checked_again_at_the_end(live_media, media_loop, change):
+    live_media.loop(True)
+    live_media.play()
+    live_media.loop(False)
+    live_media.time = 9500
+    media_loop.on_tick()
+    change(live_media)
+    media_loop.on_near_end()
+    live_media.stop.assert_not_called()
+
+
+def test_turning_off_media_loop(live_media, media_loop):
+    media_loop.set_applied(False)
+    live_media.loop(True)
+    live_media.play()
+    assert live_media.options() == [] and 'play' not in vars(live_media.player)

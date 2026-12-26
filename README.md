@@ -10,7 +10,7 @@ in OpenLP is modified or rebuilt. This project was called *OpenLP Plugins* befor
 | [SongSync](songsync/README.md) | Keeps the song libraries of several computers in step, through a [server](songsync/server/README.md). |
 | [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. Windows only. |
 | [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown. |
-| [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a theme's background video loops, or between songs with the same one; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
+| [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a video loops, or between songs with the same background video; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
 | [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins when OpenLP starts. Comes with any of them. |
 
 ## Install
