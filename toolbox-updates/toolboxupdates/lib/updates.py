@@ -81,6 +81,9 @@ class PluginInfo:
 
     @property
     def has_update(self):
+        """
+        Whether there is a newer version for this OpenLP that was not downloaded yet.
+        """
         return self.is_supported and not self.is_ready and is_newer(self.latest, self.installed)
 
 
@@ -133,6 +136,12 @@ class Updater:
         self.proxies = proxies
 
     def _get(self, path):
+        """
+        Get a file of the releases.
+
+        :param path: Its path below the address of the releases.
+        :raises UpdateError: When it cannot be reached.
+        """
         try:
             response = requests.get(f'{RELEASES_URL}/{path}', proxies=self.proxies, timeout=TIMEOUT,
                                     headers={'User-Agent': 'OpenLP-Toolbox'})
@@ -236,6 +245,12 @@ class Updater:
         return updated
 
     def _replace(self, ready, installed):
+        """
+        Put a new version in the place of the installed one, which is kept. When that fails, the old one is put back.
+
+        :param ready: The folder with the new version.
+        :param installed: The folder that OpenLP loads.
+        """
         previous = self.previous_folder / installed.name
         remove_folder(previous)
         self.previous_folder.mkdir(parents=True, exist_ok=True)
@@ -276,6 +291,9 @@ class Updater:
 
 
 def remove_folder(folder):
+    """
+    Remove a folder with all that is in it, if it is there.
+    """
     if folder.exists():
         shutil.rmtree(folder)
 

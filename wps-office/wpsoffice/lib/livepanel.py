@@ -47,6 +47,10 @@ class LivePanel:
     Takes over two methods of the live controller, for presentations shown with WPS only.
     """
     def __init__(self, live_controller, live_handler):
+        """
+        :param live_controller: OpenLP's live controller.
+        :param live_handler: What controls the live presentation for the Presentations plugin.
+        """
         self.live_controller = live_controller
         self.live_handler = live_handler
         self.poll_timer = QtCore.QTimer()
@@ -59,6 +63,9 @@ class LivePanel:
         self.shown_picture = None
 
     def attach(self):
+        """
+        Take over the picture in the live panel.
+        """
         self._capture_screen = self.live_controller._capture_maindisplay
         self._update_preview = self.live_controller.update_preview
         self.live_controller._capture_maindisplay = self.capture
@@ -66,6 +73,9 @@ class LivePanel:
         self.poll_timer.start()
 
     def detach(self):
+        """
+        Leave the live panel to OpenLP again.
+        """
         self.poll_timer.stop()
         self.timer.stop()
         # Uncovers the class's own methods
@@ -79,6 +89,9 @@ class LivePanel:
         return None
 
     def poll(self):
+        """
+        Have OpenLP look at which slide the show is.
+        """
         if self._wps_document() is not None:
             self.live_handler.poll()
 

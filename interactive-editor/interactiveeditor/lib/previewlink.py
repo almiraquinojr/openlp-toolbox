@@ -107,6 +107,12 @@ class PreviewLink:
             self._show(self.original, self.original_row)
 
     def _show(self, item, slide_index):
+        """
+        Put an item in the Preview panel.
+
+        :param item: The service item.
+        :param slide_index: The slide to go to.
+        """
         controller = self.controller
         previous_theme = controller.service_item.theme
         controller.service_item = item
@@ -119,6 +125,9 @@ class PreviewLink:
         self._select(slide_index)
 
     def _select(self, slide_index):
+        """
+        Go to a slide, if it is there.
+        """
         if 0 <= slide_index < self.controller.preview_widget.slide_count():
             self.controller.preview_widget.change_slide(slide_index)
             self.controller.preview_display.go_to_slide(slide_index)
@@ -129,6 +138,12 @@ class SongPreviewLink(PreviewLink):
     Shows a song. The content is a list of (verse_def, verse_text) tuples.
     """
     def _add_slides(self, item, content):
+        """
+        Add the verses of a song to an item, as OpenLP does.
+
+        :param item: The service item.
+        :param content: The (label, text) pair of each verse.
+        """
         for verse_def, verse_text in content:
             label = '{tag}{num}'.format(tag=VerseType.translated_tag(verse_def[0]).upper(), num=verse_def[1:])
             for text in verse_text.split(FORCED_SPLIT):
@@ -142,5 +157,11 @@ class CustomPreviewLink(PreviewLink):
     Shows custom slides. The content is a list with the text of each slide.
     """
     def _add_slides(self, item, content):
+        """
+        Add custom slides to an item, as OpenLP does.
+
+        :param item: The service item.
+        :param content: The text of each slide.
+        """
         for text in content:
             item.add_from_text(text)

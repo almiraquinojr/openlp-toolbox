@@ -139,6 +139,9 @@ class InteractiveEditorPlugin(Plugin):
     Adds the interactive mode to the editors of songs and custom slides.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin, and put its editors in the place of OpenLP's before those are made.
+        """
         super().__init__('interactive_editor', version=__version__)
         self.weight = -4
         self.is_installed = install_editors()
@@ -155,6 +158,9 @@ class InteractiveEditorPlugin(Plugin):
         State().update_pre_conditions('interactive_editor', self.check_pre_conditions())
 
     def check_pre_conditions(self):
+        """
+        The plugin can run when its editors are in place.
+        """
         return self.is_installed
 
     def finalise(self):
@@ -170,6 +176,9 @@ class InteractiveEditorPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('InteractiveEditorPlugin', '<strong>Interactive Editor</strong><br />Adds an interactive '
                          'mode to the editors of songs and custom slides: all text at once, next to the slides it '
                          'makes, which can each have a background of their own.')

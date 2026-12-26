@@ -86,6 +86,9 @@ class SongSyncTab(SettingsTab):
     starts and closes on or off, and shows whether the server is up and accepts the token.
     """
     def setup_ui(self):
+        """
+        Add the settings of the server with its status, and those of the automatic checks.
+        """
         self.setObjectName('SongSyncTab')
         super(SongSyncTab, self).setup_ui()
         self.server_group_box = QtWidgets.QGroupBox(self.left_column)
@@ -157,6 +160,9 @@ class SongSyncTab(SettingsTab):
         self.check_button.clicked.connect(self.check_server)
 
     def retranslate_ui(self):
+        """
+        Fill in the texts.
+        """
         self.server_group_box.setTitle(translate('SongSyncPlugin.SongSyncTab', 'Sync Server'))
         self.instance_name_label.setText(translate('SongSyncPlugin.SongSyncTab', 'This computer:'))
         self.instance_name_edit.setPlaceholderText(socket.gethostname())
@@ -181,6 +187,9 @@ class SongSyncTab(SettingsTab):
                                                         'server'))
 
     def load(self):
+        """
+        Show what is in the settings.
+        """
         self.instance_name_edit.setText(self.settings.value('songsync/instance name'))
         self.server_url_edit.setText(self.settings.value('songsync/server url'))
         self.api_token_edit.setText(self.settings.value('songsync/api token'))
@@ -194,6 +203,9 @@ class SongSyncTab(SettingsTab):
         self.unencrypted_warning.setVisible(is_unencrypted_internet_url(self.server_url_edit.text()))
 
     def tab_visible(self):
+        """
+        The page is shown: check the server.
+        """
         self.check_server()
 
     def check_server(self):
@@ -216,10 +228,23 @@ class SongSyncTab(SettingsTab):
         run_thread(worker, f'songsync-check-{self._check_number}')
 
     def on_status_checked(self, number, status, details):
+        """
+        Show the answer of a check, unless a newer one was started since.
+
+        :param number: The number of the check.
+        :param status: One of the statuses above.
+        :param details: What went wrong, if anything.
+        """
         if number == self._check_number:
             self.show_status(status, details)
 
     def show_status(self, status, details=''):
+        """
+        Show a status with its icon.
+
+        :param status: One of the statuses above.
+        :param details: What went wrong, for the tooltip.
+        """
         self.status = status
         name, color = STATUS_ICONS[status]
         self.status_icon.setPixmap(qta.icon(name, color=color).pixmap(STATUS_ICON_SIZE, STATUS_ICON_SIZE))
@@ -237,6 +262,9 @@ class SongSyncTab(SettingsTab):
         self.check_button.setEnabled(status != STATUS_CHECKING)
 
     def save(self):
+        """
+        Save what was entered.
+        """
         self.settings.setValue('songsync/instance name', self.instance_name_edit.text().strip())
         self.settings.setValue('songsync/server url', self.server_url_edit.text().strip())
         self.settings.setValue('songsync/api token', self.api_token_edit.text().strip())

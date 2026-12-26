@@ -52,6 +52,9 @@ class ServiceList(RegistryProperties):
         self.add_action = None
 
     def add(self):
+        """
+        Add the actions to the menu and the toolbar, and what was chosen to the list.
+        """
         manager = self.service_manager
         self.action = create_widget_action(manager.menu, text=translate('ServiceAutomationPlugin', 'Au&tomation...'),
                                            icon=self.icon, triggers=self.on_choose)
@@ -80,6 +83,9 @@ class ServiceList(RegistryProperties):
         self.show_choices()
 
     def remove(self):
+        """
+        Take all of that away again.
+        """
         manager = self.service_manager
         manager.menu.aboutToShow.disconnect(self.on_menu)
         for action in (self.edit_action, self.action):
@@ -94,11 +100,17 @@ class ServiceList(RegistryProperties):
         manager.repaint_service_list(manager.find_service_item()[0], -1)
 
     def on_menu(self):
+        """
+        Only offer what is possible with the item that was clicked.
+        """
         item = self.service_manager.get_service_item()
         self.action.setVisible(bool(item))
         self.edit_action.setVisible(bool(item) and get_countdown(item) is not None)
 
     def on_choose(self, checked=False):
+        """
+        Let the user choose when the selected item starts, and what happens when it ends.
+        """
         manager = self.service_manager
         position = manager.find_service_item()[0]
         if position == -1:
@@ -112,12 +124,18 @@ class ServiceList(RegistryProperties):
         dialog.deleteLater()
 
     def on_add_countdown(self, checked=False):
+        """
+        Let the user make a countdown, and add it to the service.
+        """
         dialog = CountdownDialog(self.main_window, self.theme_manager.get_theme_names())
         if dialog.exec():
             self.service_manager.add_service_item(make_item(dialog.countdown(), dialog.theme()))
         dialog.deleteLater()
 
     def on_edit_countdown(self, checked=False):
+        """
+        Let the user change the selected countdown, also while it is live.
+        """
         manager = self.service_manager
         position = manager.find_service_item()[0]
         if position == -1:

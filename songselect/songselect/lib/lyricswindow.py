@@ -62,6 +62,11 @@ class LyricsWindow(QtWidgets.QWidget):
     closed = QtCore.pyqtSignal()
 
     def __init__(self, parent):
+        """
+        It stays on top of the browser without taking the keyboard from it.
+
+        :param parent: The window it belongs to.
+        """
         super().__init__(parent, QtCore.Qt.Tool | QtCore.Qt.WindowStaysOnTopHint |
                          QtCore.Qt.WindowDoesNotAcceptFocus | QtCore.Qt.WindowTitleHint |
                          QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.CustomizeWindowHint)
@@ -194,10 +199,16 @@ class LyricsWindow(QtWidgets.QWidget):
         return self._is_placed
 
     def showEvent(self, event):
+        """
+        Keep it from being activated once it is there.
+        """
         super().showEvent(event)
         keep_inactive(int(self.winId()))
 
     def closeEvent(self, event):
+        """
+        Tell when the user closes it, and not when the plugin does.
+        """
         super().closeEvent(event)
         if event.spontaneous():
             self.closed.emit()

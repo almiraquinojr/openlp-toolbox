@@ -108,6 +108,9 @@ class DecisionButtons(QtWidgets.QWidget):
 
 
 def _is_dark(widget):
+    """
+    Whether OpenLP has a dark theme.
+    """
     return widget.palette().color(QtGui.QPalette.Base).lightness() < 128
 
 
@@ -117,6 +120,10 @@ class ReviewDialog(QtWidgets.QDialog):
     accepted, ``decisions`` maps each song's UUID to the choice; everything is sent unless changed.
     """
     def __init__(self, parent, changes):
+        """
+        :param parent: The window it belongs to.
+        :param changes: Each :class:`~.sync.LocalChange` that is about to be sent.
+        """
         super().__init__(parent)
         self.changes = {change.uuid: change for change in changes}
         self.decisions = {change.uuid: Decision.SEND for change in changes}
@@ -228,6 +235,9 @@ class ReviewDialog(QtWidgets.QDialog):
 
     @staticmethod
     def _change_icon(kind):
+        """
+        The icon for what was done to a song here.
+        """
         name, color = {Change.SENT_NEW: ('mdi.plus-circle', SENT_COLOR),
                        Change.SENT_UPDATE: ('mdi.pencil', RECEIVED_COLOR),
                        Change.SENT_DELETE: ('mdi.delete', DELETE_COLOR)}[kind]
@@ -273,6 +283,9 @@ class ReviewDialog(QtWidgets.QDialog):
         self._show_decisions()
 
     def _show_decisions(self):
+        """
+        Show what was chosen for each song and for all, and how many are going to be sent.
+        """
         for uuid, buttons in self.row_buttons.items():
             buttons.show_decision(self.decisions[uuid])
         decisions = set(self.decisions.values())

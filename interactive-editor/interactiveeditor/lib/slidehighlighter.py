@@ -37,6 +37,9 @@ class SlideHighlighter(QtGui.QSyntaxHighlighter):
     hidden_lines = (OPTIONAL_SPLIT,)
 
     def __init__(self, *args):
+        """
+        Without a dictionary yet: the text box gives it one when the spelling is checked.
+        """
         super().__init__(*args)
         self.spelling_dictionary = None
 

@@ -58,6 +58,14 @@ class Video:
     A video with its own window and player.
     """
     def __init__(self, vlc, instance, path, display):
+        """
+        Start a video in a window behind the display.
+
+        :param vlc: The module for VLC.
+        :param instance: The VLC to play it with.
+        :param path: The file.
+        :param display: The display it is for.
+        """
         self.vlc = vlc
         self.path = path
         self.is_shown = False
@@ -126,6 +134,9 @@ class Video:
         self._stopping.start()
 
     def has_ended(self):
+        """
+        Whether VLC is done with it after :meth:`end`. The window is then closed.
+        """
         if self._stopping.is_alive():
             return False
         self.window.deleteLater()
@@ -139,6 +150,9 @@ class SlideVideos(QtCore.QObject):
     _instance = None
 
     def __init__(self, display):
+        """
+        :param display: The display to play them behind.
+        """
         super().__init__(display)
         self.display = display
         self.paths = []
@@ -163,6 +177,12 @@ class SlideVideos(QtCore.QObject):
         return SlideVideos._instance
 
     def _cover(self, row, is_covered):
+        """
+        Show or hide the picture of a slide, which is in front of the video.
+
+        :param row: The slide.
+        :param is_covered: Whether to show the picture.
+        """
         self.display._run_javascript('Display.coverSlideVideo({row}, {covered});'.format(
             row=row, covered='true' if is_covered else 'false'))
 
@@ -189,6 +209,9 @@ class SlideVideos(QtCore.QObject):
         self._failed_path = None
 
     def _path(self):
+        """
+        The video of the current slide, or None.
+        """
         return self.paths[self.row] if isinstance(self.row, int) and 0 <= self.row < len(self.paths) else None
 
     def update(self):
@@ -214,6 +237,11 @@ class SlideVideos(QtCore.QObject):
             self._timer.start()
 
     def _end_current(self, delay):
+        """
+        Stop the video that plays.
+
+        :param delay: After how many milliseconds, so that the next one can cover it.
+        """
         video, self.current = self.current, None
         if video.is_shown and self._path() is not None and not delay:
             # For when the display is shown again

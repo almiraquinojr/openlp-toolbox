@@ -77,6 +77,9 @@ class WpsOfficePlugin(Plugin):
     Shows presentations with WPS Office.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin, and take the place of PowerPoint before the Presentations plugin looks for that.
+        """
         super().__init__('wpsoffice', version=__version__)
         # After the Presentations plugin (-8)
         self.weight = -4
@@ -101,10 +104,16 @@ class WpsOfficePlugin(Plugin):
                 self.status = PluginStatus.Disabled
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on Windows, on a supported OpenLP.
+        """
         return is_win() and is_supported(get_version()['version'])
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('WpsOfficePlugin', '<strong>WPS Office</strong><br />Shows presentations with WPS Office, on '
                          'computers without Microsoft PowerPoint. The Presentations plugin must be active too.')
 
@@ -151,6 +160,9 @@ class WpsOfficePlugin(Plugin):
         handler.shutdown = lambda unique_id: shutdown(('preview', unique_id))
 
     def _attach_live_panel(self):
+        """
+        Have the live panel follow the show.
+        """
         from .lib.livepanel import LivePanel
         live_handler = Registry().get('presentation_plugin').media_item.message_listener.live_handler
         self.live_panel = LivePanel(Registry().get('live_controller'), live_handler)
@@ -165,6 +177,9 @@ class WpsOfficePlugin(Plugin):
                 Registry().execute(event)
 
     def initialise(self):
+        """
+        Use WPS for presentations, when there is no PowerPoint.
+        """
         super().initialise()
         replaced_now = self._use_wps()
         if self.original_controller is not None:

@@ -96,6 +96,9 @@ class DownloadFolder(object):
     The songs in a download folder. :meth:`scan` is called every second or so, and only reads files that changed.
     """
     def __init__(self, folder):
+        """
+        :param folder: The folder the browser saves downloads in.
+        """
         self.folder = Path(folder)
         self._seen = {}
 
@@ -142,11 +145,20 @@ class _DownloadImport(object):
     Makes an OpenLP importer import one :class:`Download` and tell whether that worked.
     """
     def __init__(self, manager, download):
+        """
+        :param manager: The database manager of the Songs plugin.
+        :param download: The :class:`Download` to import.
+        """
         self.ccli_from_file = download.ccli_number
         self.song_id = None
         super().__init__(manager, file_path=download.path)
 
     def finish(self, temporary_flag=False):
+        """
+        Save the song, with the number that was in the file.
+
+        :return: The ID of the song, or False when it could not be saved.
+        """
         # OpenLP's ChordPro importer stops reading at the footer that has the number
         self.ccli_number = self.ccli_number or self.ccli_from_file
         self.song_id = super().finish(temporary_flag) or None

@@ -220,18 +220,30 @@ class SectionGutter(QtWidgets.QWidget):
     label. Clicking beside a section offers to change its type.
     """
     def __init__(self, text_edit):
+        """
+        :param text_edit: The text box that it is next to.
+        """
         super().__init__(text_edit)
         self.text_edit = text_edit
         self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         self.setToolTip(translate('InteractiveEditorPlugin', 'Click to change the section type.'))
 
     def sizeHint(self):
+        """
+        As wide as the labels need.
+        """
         return QtCore.QSize(self.text_edit.gutter_width(), 0)
 
     def paintEvent(self, event):
+        """
+        The text box draws the labels, as it knows where its lines are.
+        """
         self.text_edit.paint_gutter(event)
 
     def mousePressEvent(self, event):
+        """
+        The text box opens the menu, as it knows which label was clicked.
+        """
         self.text_edit.gutter_clicked(event.pos(), event.globalPos())
 
 
@@ -241,12 +253,18 @@ class LyricsTextEdit(SlideTextEdit):
     where the user is pointing, and it has a margin that shows the sections.
     """
     def _setup_margin(self):
+        """
+        Add the labels of the sections next to the text.
+        """
         # The section gutter scrolls with the text and is redrawn when the text changes
         self.gutter = SectionGutter(self)
         self.updateRequest.connect(self._update_gutter)
         self.textChanged.connect(self.gutter.update)
 
     def find_splits(self):
+        """
+        Each line that is a split, by its number.
+        """
         return find_slide_splits(self.document())
 
     def set_text_size(self, percent):
@@ -264,16 +282,28 @@ class LyricsTextEdit(SlideTextEdit):
         return self.fontMetrics().horizontalAdvance('P10') + 2 * GUTTER_PADDING + GUTTER_BAR_WIDTH
 
     def _update_gutter(self, rect, dy):
+        """
+        Scroll or draw the labels along with the text.
+
+        :param rect: The part of the text that is drawn.
+        :param dy: How far the text was scrolled, or 0.
+        """
         if dy:
             self.gutter.scroll(0, dy)
         else:
             self.gutter.update(0, rect.y(), self.gutter.width(), rect.height())
 
     def resizeEvent(self, event):
+        """
+        Keep the labels as high as the text box.
+        """
         super().resizeEvent(event)
         self._place_gutter()
 
     def _place_gutter(self):
+        """
+        Put the labels at the left of the text.
+        """
         contents = self.contentsRect()
         self.gutter.setGeometry(QtCore.QRect(contents.left(), contents.top(), self.gutter_width(), contents.height()))
 
@@ -332,6 +362,9 @@ class LyricsTextEdit(SlideTextEdit):
             self._editor.change_section_type(section.label_block, chosen.data())
 
     def createStandardContextMenu(self, *args):
+        """
+        Add the menu to insert a section on top of the usual one.
+        """
         menu = super().createStandardContextMenu(*args)
         section_menu = self._editor.create_section_menu(menu)
         section_menu.setTitle(translate('InteractiveEditorPlugin', 'Insert Section'))
@@ -351,12 +384,25 @@ class InteractiveEditorWidget(SlideEditorWidget):
     has_sections = True
 
     def get_content(self):
+        """
+        What a linked preview shows: the verses.
+        """
         return self.get_verses()
 
     def build_slides(self, paginate=None):
+        """
+        The slides as they are on the screen.
+
+        :param paginate: Divides a text that is too long into slides. Without it, each text is one slide.
+        """
         return build_slides(self.text_edit.document(), paginate)
 
     def slide_at(self, block_number):
+        """
+        The slide that a line belongs to.
+
+        :param block_number: The number of the line.
+        """
         return slide_at_block(self._slides, find_sections(self.text_edit.document()), block_number)
 
     def as_shown(self, text):
@@ -377,6 +423,11 @@ class InteractiveEditorWidget(SlideEditorWidget):
         return [part for part in self._part_slides() if section.label_block < part.part <= section.last_block]
 
     def _section_name(self, label):
+        """
+        What a section is called, such as "Verse 1".
+
+        :param label: OpenLP's tag and number, such as "v1".
+        """
         return to_visual_tag(label[0], label[1:]).strip('[]')
 
     def create_section_menu(self, parent):

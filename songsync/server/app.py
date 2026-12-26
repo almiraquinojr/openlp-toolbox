@@ -155,17 +155,30 @@ app.config.update(
 class RateLimiter(object):
     """Counts events per client address over a sliding window. Kept in memory, so a restart clears it."""
     def __init__(self):
+        """
+        Without any events yet.
+        """
         self.events = defaultdict(deque)
         self.lock = threading.Lock()
         self.last_prune = time.monotonic()
 
     def _recent(self, key, window, now):
+        """
+        The events of a key that are still in the window. The lock has to be held.
+
+        :param key: What the events are counted for.
+        :param window: For how many seconds an event counts.
+        :param now: The time it is.
+        """
         events = self.events[key]
         while events and events[0] <= now - window:
             events.popleft()
         return events
 
     def count(self, key, window):
+        """
+        How many events a key has had in the last ``window`` seconds.
+        """
         with self.lock:
             return len(self._recent(key, window, time.monotonic()))
 
@@ -183,6 +196,9 @@ class RateLimiter(object):
             return len(events)
 
     def clear(self, key):
+        """
+        Forget the events of a key.
+        """
         with self.lock:
             self.events.pop(key, None)
 
@@ -192,6 +208,9 @@ failed_auths = RateLimiter()
 
 
 def client_address():
+    """
+    The address of the client: as the proxy saw it, when there is one that is trusted.
+    """
     if TRUST_PROXY:
         # The last address is the one the proxy added: the client as the proxy saw it.
         forwarded = request.headers.get('X-Forwarded-For', '').split(',')[-1].strip()
@@ -201,6 +220,12 @@ def client_address():
 
 
 def too_many(message, retry_after):
+    """
+    A reply that refuses a client for now.
+
+    :param message: Why.
+    :param retry_after: After how many seconds it can try again.
+    """
     response = jsonify({'error': message})
     response.status_code = 429
     response.headers['Retry-After'] = str(retry_after)
@@ -209,6 +234,9 @@ def too_many(message, retry_after):
 
 @app.before_request
 def limit_rate():
+    """
+    Refuse a client with too many requests, or with too many wrong tokens, before anything else is done.
+    """
     address = client_address()
     if requests_seen.add(address, REQUEST_WINDOW) > REQUEST_LIMIT:
         return too_many('too many requests, try again in a minute', REQUEST_WINDOW)
@@ -234,6 +262,9 @@ def count_failed_auth(response):
 
 
 def connect():
+    """
+    Open the database.
+    """
     # isolation_level=None lets us issue BEGIN IMMEDIATE ourselves, so revision numbers are allocated
     # by one writer at a time.
     db = sqlite3.connect(DB_PATH, isolation_level=None)
@@ -242,6 +273,9 @@ def connect():
 
 
 def get_db():
+    """
+    The database for this request, opened when it is first needed.
+    """
     if 'db' not in g:
         g.db = connect()
     return g.db
@@ -249,12 +283,20 @@ def get_db():
 
 @app.teardown_appcontext
 def close_db(_error):
+    """
+    Close the database at the end of the request.
+    """
     db = g.pop('db', None)
     if db is not None:
         db.close()
 
 
 def init_db():
+    """
+    Make the database, or bring an older one up to date.
+
+    :return: The ID of this server.
+    """
     os.makedirs(os.path.dirname(DB_PATH) or '.', exist_ok=True)
     db = connect()
     try:
@@ -282,6 +324,12 @@ def init_db():
 
 
 def error(status, message):
+    """
+    A reply that says what is wrong.
+
+    :param status: The HTTP status.
+    :param message: What is wrong.
+    """
     return jsonify({'error': message}), status
 
 
@@ -305,14 +353,23 @@ def check_token_config():
 
 
 def now_utc():
+    """
+    The time it is, as it is kept in the database.
+    """
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
 def token_matches(token):
+    """
+    Whether this is the shared token, compared in a time that does not tell how much of it is right.
+    """
     return hmac.compare_digest(token.encode(), API_TOKEN.encode())
 
 
 def hash_token(token):
+    """
+    What is kept of a computer's token.
+    """
     # Computer tokens are 256 random bits, so a plain hash cannot be reversed by guessing.
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -372,6 +429,9 @@ def mark_used(db, row):
 
 
 def mark_shared_token_used(db):
+    """
+    Note that the shared token was used, but not for every request.
+    """
     now = now_utc()
     earlier = (datetime.now(timezone.utc) - timedelta(seconds=LAST_USED_EVERY)).isoformat(timespec='seconds')
     db.execute("INSERT INTO meta (key, value) VALUES ('shared_token_last_used', ?) ON CONFLICT(key) DO UPDATE SET "
@@ -460,10 +520,19 @@ def validate_song(song):
 
 
 def current_cursor(db):
+    """
+    The latest revision.
+    """
     return db.execute('SELECT COALESCE(MAX(revision), 0) FROM songs').fetchone()[0]
 
 
 def song_json(row, with_lyrics=True):
+    """
+    A song as the API gives it.
+
+    :param row: Its row in the database.
+    :param with_lyrics: Whether to add the lyrics, which can be long.
+    """
     data = {'uuid': row['uuid'], 'title': row['title'], 'last_modified': row['last_modified'],
             'revision': row['revision'], 'pushed_by': row['pushed_by'], 'deleted': bool(row['deleted']),
             'received_at': row['received_at']}
@@ -489,6 +558,9 @@ def history_entry(status, row, song, song_uuid, title):
 
 @app.get('/health')
 def health():
+    """
+    Say that the server is up, which one it is, and what it can do. This needs no token.
+    """
     db = get_db()
     return jsonify({'status': 'ok', 'protocol': PROTOCOL_VERSION, 'server_id': SERVER_ID,
                     'revision': current_cursor(db), 'features': FEATURES})
@@ -607,6 +679,9 @@ def song_changes():
 
 @app.get('/api/songs')
 def list_songs():
+    """
+    All songs without their lyrics, also the deleted ones.
+    """
     if not is_authorised():
         return error(401, 'invalid or missing API token')
     rows = get_db().execute('SELECT * FROM songs ORDER BY title')
@@ -615,6 +690,9 @@ def list_songs():
 
 @app.get('/api/songs/<song_uuid>')
 def get_song(song_uuid):
+    """
+    The lyrics of one song, as OpenLyrics XML.
+    """
     if not is_authorised():
         return error(401, 'invalid or missing API token')
     row = get_db().execute('SELECT openlyrics FROM songs WHERE uuid = ?', (normalise_uuid(song_uuid),)).fetchone()
@@ -719,6 +797,9 @@ document.querySelectorAll('[data-copy]').forEach(function (button) {
 
 
 def short_time(value):
+    """
+    A time from the database as it is shown on the pages.
+    """
     if not value:
         return 'Never'
     try:
@@ -783,6 +864,9 @@ def csrf_token():
 
 
 def csrf_ok():
+    """
+    Whether a form was sent from a page of this server.
+    """
     expected = session.get('csrf', '')
     return bool(expected) and hmac.compare_digest(request.form.get('csrf', '').encode(), expected.encode())
 
@@ -800,10 +884,19 @@ def signed_in():
 
 
 def not_found():
+    """
+    The reply for pages that are turned off, the same as for those that do not exist.
+    """
     return error(404, 'not found')
 
 
 def login_page(message='', status=200):
+    """
+    The page to sign in on.
+
+    :param message: What was wrong with the last try.
+    :param status: The HTTP status.
+    """
     problem = f'<p class="error">{html.escape(message)}</p>' if message else ''
     body = f"""<section class="card narrow"><h1>Sign in</h1>
 <p class="muted">Sign in to manage computer tokens.</p>{problem}
@@ -818,6 +911,9 @@ locked out for a while.</p></section>"""
 
 @app.get('/admin/login')
 def admin_login_form():
+    """
+    Show the page to sign in on.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if signed_in():
@@ -827,6 +923,9 @@ def admin_login_form():
 
 @app.post('/admin/login')
 def admin_login():
+    """
+    Sign the admin in, when the password is right.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if not csrf_ok():
@@ -844,6 +943,9 @@ def admin_login():
 
 @app.post('/admin/logout')
 def admin_logout():
+    """
+    Sign the admin out.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     session.clear()
@@ -874,6 +976,13 @@ def shared_token_notice(db):
 
 
 def computers_page(message='', status=200, name=''):
+    """
+    The page with the computers and the state of their tokens.
+
+    :param message: What was wrong with the name that was entered.
+    :param status: The HTTP status.
+    :param name: The name that was entered, to correct it.
+    """
     db = get_db()
     rows = computer_tokens(db)
     active = sum(1 for row in rows if row['revoked_at'] is None)
@@ -906,6 +1015,9 @@ placeholder="Youth room laptop" value="{html.escape(name)}" required>{problem}</
 
 @app.get('/admin')
 def admin_home():
+    """
+    Show the computers.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if not signed_in():
@@ -915,6 +1027,9 @@ def admin_home():
 
 @app.post('/admin/computers')
 def admin_add_computer():
+    """
+    Make a token for a new computer, and show it this once.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if not signed_in():
@@ -935,6 +1050,9 @@ shown again.</p>
 
 @app.get('/admin/computers/<int:token_id>/revoke')
 def admin_revoke_form(token_id):
+    """
+    Ask whether a computer's token has to be revoked.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if not signed_in():
@@ -954,6 +1072,9 @@ value="{csrf_token()}"><button type="submit" class="danger-fill">Revoke token</b
 
 @app.post('/admin/computers/<int:token_id>/revoke')
 def admin_revoke(token_id):
+    """
+    Revoke a computer's token.
+    """
     if not ADMIN_ENABLED:
         return not_found()
     if not signed_in():
@@ -984,6 +1105,9 @@ def overview_refusal():
 
 @app.get('/')
 def songs_page():
+    """
+    The page with all songs.
+    """
     refusal = overview_refusal()
     if refusal is not None:
         return refusal
@@ -1008,6 +1132,9 @@ def songs_page():
 
 
 def plural(count, noun='song'):
+    """
+    A number with its noun, such as "1 song" or "2 songs".
+    """
     return f'{count} {noun}{"" if count == 1 else "s"}'
 
 
@@ -1033,6 +1160,11 @@ def push_summary(push, counts):
 
 
 def edits_html(edits):
+    """
+    The edits of a song's lyrics as HTML.
+
+    :param edits: Each :class:`lyricsdiff.Edit`.
+    """
     tags = {lyricsdiff.SAME: '{}', lyricsdiff.REMOVED: '<del>{}</del>', lyricsdiff.ADDED: '<ins>{}</ins>'}
     parts = []
     for edit in edits:

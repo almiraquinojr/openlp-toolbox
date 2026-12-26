@@ -138,6 +138,9 @@ class SlideTitle(str):
 
 
 def is_active():
+    """
+    Whether the plugin is switched on.
+    """
     plugin = Registry().get('interactive_editor_plugin')
     return bool(plugin and plugin.is_active())
 
@@ -154,23 +157,45 @@ def song_parts(song):
 
 
 def custom_parts(custom_slide):
+    """
+    The slides of custom slides from the database as (label, text) pairs. They have no labels.
+    """
     from openlp.plugins.custom.lib.customxmlhandler import CustomXML
     return [('', text) for _attributes, text in CustomXML(custom_slide.text).get_verses()]
 
 
 def _load_song(media_item, item_id):
+    """
+    The title and slides of a song from the database.
+
+    :param media_item: The list of songs in the library.
+    :param item_id: The ID of the song.
+    """
     from openlp.plugins.songs.lib.db import Song
     song = media_item.plugin.manager.get_object(Song, item_id)
     return song.title, song_parts(song)
 
 
 def _load_custom(media_item, item_id):
+    """
+    The title and slides of custom slides from the database.
+
+    :param media_item: The list of custom slides in the library.
+    :param item_id: The ID of the custom slides.
+    """
     from openlp.plugins.custom.lib.db import CustomSlide
     custom_slide = media_item.plugin.db_manager.get_object(CustomSlide, item_id)
     return custom_slide.title, custom_parts(custom_slide)
 
 
 def _wrap_generate(original, kind, load_item):
+    """
+    Have OpenLP add the saved backgrounds when it makes a service item.
+
+    :param original: OpenLP's ``generate_slide_data``.
+    :param kind: Whether it is for songs or custom slides.
+    :param load_item: Gets the title and slides from the database.
+    """
     @functools.wraps(original)
     def generate_slide_data(self, service_item, **kwargs):
         result = original(self, service_item, **kwargs)
@@ -188,6 +213,11 @@ def _wrap_generate(original, kind, load_item):
 
 
 def _wrap_create_slides(original):
+    """
+    Have the slides that OpenLP renders keep the background of the slide they come from.
+
+    :param original: OpenLP's ``_create_slides``.
+    """
     @functools.wraps(original)
     def _create_slides(self):
         for slide in self.slides:
@@ -204,6 +234,11 @@ def _wrap_create_slides(original):
 
 
 def _wrap_load_verses(original):
+    """
+    Have displays show the backgrounds of the slides they are given.
+
+    :param original: OpenLP's ``load_verses``.
+    """
     @functools.wraps(original)
     def load_verses(self, verses, *args, **kwargs):
         videos = []
@@ -244,6 +279,11 @@ def videos_of(display, create=False):
 
 
 def _wrap_go_to_slide(original):
+    """
+    Have a display play the video of the slide it goes to.
+
+    :param original: OpenLP's ``go_to_slide``.
+    """
     @functools.wraps(original)
     def go_to_slide(self, verse):
         slide_videos = videos_of(self)
@@ -285,6 +325,11 @@ def _wrap_visibility(original):
 
 
 def _wrap_deregister(original):
+    """
+    Close the videos of a display that OpenLP is done with.
+
+    :param original: OpenLP's ``deregister_display``.
+    """
     @functools.wraps(original)
     def deregister_display(self):
         slide_videos = videos_of(self)

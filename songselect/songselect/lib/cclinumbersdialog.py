@@ -81,6 +81,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         self.clipboard.dataChanged.connect(self.on_clipboard_changed)
 
     def setup_ui(self):
+        """
+        Make the window: the steps, the list of songs, what happened last, and the buttons.
+        """
         self.setObjectName('songselect_ccli_numbers_dialog')
         self.setWindowTitle(translate('SongSelectPlugin', 'Find Missing CCLI Numbers'))
         self.resize(680, 520)
@@ -164,6 +167,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         self.lyrics_window.closed.connect(self.on_lyrics_closed)
 
     def load_songs(self):
+        """
+        Fill the list with the songs of the chosen kind, and go to the first that is not done.
+        """
         self.song_list.blockSignals(True)
         self.song_list.clear()
         for song in songs_to_check(self.manager, self.filter_combo_box.currentData()):
@@ -194,16 +200,28 @@ class CcliNumbersDialog(QtWidgets.QDialog):
             item.setToolTip(column, text)
 
     def _items(self):
+        """
+        The rows of the list.
+        """
         return [self.song_list.topLevelItem(row) for row in range(self.song_list.topLevelItemCount())]
 
     def _is_done(self, item):
+        """
+        Whether the song of a row was dealt with in this window.
+        """
         return item.data(0, QtCore.Qt.UserRole) in self._done
 
     def _current_song(self):
+        """
+        The selected song as it is in the database, or None.
+        """
         item = self.song_list.currentItem()
         return self.manager.get_object(Song, item.data(0, QtCore.Qt.UserRole)) if item else None
 
     def songs_left_text(self):
+        """
+        How many songs of the list are not done yet.
+        """
         count = sum(not self._is_done(item) for item in self._items())
         return translate('SongSelectPlugin', 'Songs left: {count}.').format(count=count)
 
@@ -243,6 +261,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         return translate('SongSelectPlugin', 'Missing: {details}').format(details=', '.join(missing))
 
     def on_song_changed(self, _current, _previous):
+        """
+        Another song was selected: show its lyrics, and forget what was asked about the one before.
+        """
         song = self._current_song()
         if song is not None:
             self.lyrics_window.show_song(song.title, ', '.join(author_names(song)), self.missing_text(song),
@@ -252,6 +273,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
             self.show_status(self.songs_left_text())
 
     def on_lyrics_toggled(self, is_checked):
+        """
+        Show or hide the lyrics on top of the browser, and remember that.
+        """
         self.settings.setValue('songselect/show lyrics', is_checked)
         if is_checked:
             self.show_lyrics()
@@ -315,6 +339,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         return False
 
     def on_skip_clicked(self):
+        """
+        Search for the next song.
+        """
         if self.select_next():
             self.search()
 
@@ -334,6 +361,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
             self.show_status(translate('SongSelectPlugin', 'Click on the page in your browser first, and try again.'))
 
     def on_nothing_copied(self):
+        """
+        The keys to copy were pressed in the browser, but no song came of it.
+        """
         self._copying = None
         self.show_status(translate('SongSelectPlugin', 'No song was copied. Open the page of the song, click on an '
                                                        'empty part of it, and try again.'))
@@ -388,6 +418,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         return None
 
     def on_use_clicked(self):
+        """
+        The user wants to use what was copied, although it does not seem to be for this song.
+        """
         self.use_details(self._held)
 
     def use_details(self, details):
@@ -411,12 +444,18 @@ class CcliNumbersDialog(QtWidgets.QDialog):
                 number=details.ccli_number, title=song.title))
 
     def on_new_authors_clicked(self):
+        """
+        Give the song the authors that SongSelect has.
+        """
         item = self.song_list.currentItem()
         if self._save(item, save_authors, self._new_authors):
             self.show_song(item, self._current_song())
             self.go_on(translate('SongSelectPlugin', 'Changed the authors of "{title}".').format(title=item.text(0)))
 
     def on_keep_authors_clicked(self):
+        """
+        Leave the authors of the song as they are.
+        """
         self.go_on(translate('SongSelectPlugin', 'Kept the authors of "{title}".').format(
             title=self.song_list.currentItem().text(0)))
 
@@ -450,6 +489,9 @@ class CcliNumbersDialog(QtWidgets.QDialog):
             self.search()
 
     def done(self, result):
+        """
+        The window closes: stop following the clipboard, and remember where the lyrics were.
+        """
         self.copy_timer.stop()
         self.clipboard.dataChanged.disconnect(self.on_clipboard_changed)
         self.browser_tab.cancel()

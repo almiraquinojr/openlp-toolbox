@@ -63,6 +63,13 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
     backgrounds_kind = SONGS
 
     def __init__(self, media_item, parent, manager):
+        """
+        Make OpenLP's own form, and add the interactive editor to it.
+
+        :param media_item: The list of songs in the library.
+        :param parent: The window it belongs to.
+        :param manager: The database manager of the Songs plugin.
+        """
         super().__init__(media_item, parent, manager)
         # The warning line shows the verse order warning and, in interactive mode, slides that overflow the screen
         self._verse_order_warning = ''
@@ -125,6 +132,11 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
             self.mode_switch.hide()
 
     def _add_structure_tools(self, toolbar):
+        """
+        Add the tools for sections and slides.
+
+        :param toolbar: The toolbar above the lyrics.
+        """
         self.insert_section_button = self._add_menu_button(
             'insertSection', editor_icon('insert_section'), translate('InteractiveEditorPlugin', 'Insert section.'),
             self.interactive_editor.create_section_menu)
@@ -134,6 +146,9 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
             triggers=lambda: self.interactive_editor.insert_slide_split())
 
     def _retranslate_interactive_mode(self):
+        """
+        Fill in the warnings and messages.
+        """
         self.unknown_verses_in_order_warning = \
             translate('InteractiveEditorPlugin', '<strong>Warning:</strong> The verse order names a section that is '
                       'not in the lyrics.')
@@ -166,22 +181,37 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         return True
 
     def _leave_interactive_mode(self):
+        """
+        Take away what the form only shows with the interactive editor.
+        """
         super()._leave_interactive_mode()
         self._overflow_labels = []
         self.verse_order_edit.setPlaceholderText('')
 
     def _can_leave_interactive_mode(self):
+        """
+        Whether all lyrics are in a section, as the others would be lost.
+        """
         return not self._reject_unlabelled_text()
 
     def _on_mode_changed(self):
+        """
+        Show the hint and the warnings of the mode that is in use now.
+        """
         self.on_interactive_sections_changed()
 
     # ---- Lyrics --------------------------------------------------------------------------------------------------
 
     def _verse_items(self):
+        """
+        The verses in OpenLP's list.
+        """
         return [self.verse_list_widget.item(row, 0) for row in range(self.verse_list_widget.rowCount())]
 
     def _list_parts(self):
+        """
+        The slides in OpenLP's list as (label, text) pairs, to match backgrounds with.
+        """
         return [part for item in self._verse_items()
                 for part in split_verse(item.data(QtCore.Qt.ItemDataRole.UserRole), item.text())]
 
@@ -220,6 +250,9 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         return True
 
     def _validate_song(self):
+        """
+        Bring OpenLP's list up to date before it is checked, unless lyrics would be lost.
+        """
         if self.is_interactive:
             if self._reject_unlabelled_text():
                 return False
@@ -237,15 +270,29 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         super().on_preview(button)
 
     def load_song(self, song_id, preview=False):
+        """
+        Load the backgrounds too, and link the form to the preview when it was opened from there.
+
+        :param song_id: The ID of the song.
+        :param preview: Whether it is edited from the preview.
+        """
         super().load_song(song_id, preview)
         self._load_backgrounds(song_id, self.song.title)
         self._link_preview(SongPreviewLink, preview)
 
     def new_song(self):
+        """
+        Start without backgrounds.
+        """
         super().new_song()
         self._backgrounds = []
 
     def save_song(self, preview=False):
+        """
+        Save the backgrounds too.
+
+        :param preview: Whether the form stays open, to look at the song first.
+        """
         super().save_song(preview)
         self._save_backgrounds(self.song.id, self.song.title)
 
@@ -302,6 +349,9 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
             self._update_warning_label()
 
     def _update_warning_label(self):
+        """
+        Show the warnings about long slides and the verse order next to each other.
+        """
         messages = []
         if self._overflow_labels:
             messages.append(self.slide_overflow_warning.format(verses=', '.join(self._overflow_labels)))

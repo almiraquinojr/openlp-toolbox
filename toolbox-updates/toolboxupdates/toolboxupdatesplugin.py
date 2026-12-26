@@ -71,6 +71,9 @@ class UpdateChecker(QtCore.QObject):
     called on the right thread for a QObject made on it.)
     """
     def __init__(self, plugin):
+        """
+        :param plugin: The :class:`ToolboxUpdatesPlugin`.
+        """
         super().__init__()
         self.plugin = plugin
         self.settings = plugin.settings
@@ -104,6 +107,11 @@ class UpdateChecker(QtCore.QObject):
 
     @QtCore.pyqtSlot(object)
     def on_checked(self, plugins):
+        """
+        Show the plugins when one has an update, or when the user asked.
+
+        :param plugins: The installed plugins, from the updater's ``check``.
+        """
         self.plugin.check_action.setEnabled(True)
         self.settings.setValue('toolbox_updates/last check', date.today().isoformat())
         if self.is_asked or any(plugin.has_update for plugin in plugins):
@@ -111,6 +119,11 @@ class UpdateChecker(QtCore.QObject):
 
     @QtCore.pyqtSlot(str)
     def on_failed(self, text):
+        """
+        Say what went wrong, but only when the user asked.
+
+        :param text: What went wrong.
+        """
         self.plugin.check_action.setEnabled(True)
         if self.is_asked:
             QtWidgets.QMessageBox.warning(self.plugin.main_window, translate('ToolboxUpdatesPlugin', 'Toolbox Updates'),
@@ -138,6 +151,9 @@ class ToolboxUpdatesPlugin(Plugin):
     Offers updates of the plugins.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin.
+        """
         super().__init__('toolbox_updates', version=__version__)
         self.weight = -1
         self.checker = None
@@ -151,6 +167,9 @@ class ToolboxUpdatesPlugin(Plugin):
         State().update_pre_conditions('toolbox_updates', self.check_pre_conditions())
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on any OpenLP that loads it.
+        """
         return True
 
     def add_tools_menu_item(self, tools_menu):
@@ -166,6 +185,9 @@ class ToolboxUpdatesPlugin(Plugin):
         tools_menu.addAction(self.check_action)
 
     def initialise(self):
+        """
+        Offer the check, and install what is ready when OpenLP has closed.
+        """
         super().initialise()
         self.check_action.setVisible(True)
         if self.checker is None:
@@ -174,6 +196,9 @@ class ToolboxUpdatesPlugin(Plugin):
             atexit.register(self.checker.updater.install_ready)
 
     def finalise(self):
+        """
+        Do not offer the check any more.
+        """
         super().finalise()
         self.check_action.setVisible(False)
 
@@ -185,10 +210,16 @@ class ToolboxUpdatesPlugin(Plugin):
         QtCore.QTimer.singleShot(START_DELAY, self.checker.check_on_start)
 
     def on_check(self):
+        """
+        The user asks for a check.
+        """
         self.checker.check()
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('ToolboxUpdatesPlugin', '<strong>Toolbox Updates</strong><br />Looks for new versions of the '
                          'community plugins once a day, and installs them when you agree.')
 

@@ -46,12 +46,21 @@ class ThemeVideo(Tweak):
     is_on_by_default = True
 
     def title(self):
+        """
+        What it is called in the settings.
+        """
         return translate('TweaksPlugin', 'No black screen with theme background videos')
 
     def description(self):
+        """
+        When it helps, for the settings.
+        """
         return translate('TweaksPlugin', 'When they loop, and between songs.')
 
     def apply(self):
+        """
+        Have VLC repeat the videos of themes, and do not load one that is playing already.
+        """
         # What the live video was loaded as, once that was done here
         self.live_media = None
         self.media_controller = Registry().get('media_controller')
@@ -80,6 +89,9 @@ class ThemeVideo(Tweak):
         self.media_controller.load_video = load_video
 
     def remove(self):
+        """
+        Leave loading to OpenLP again.
+        """
         # Uncovers the classes' own methods
         del self.player.load, self.media_controller.load_video
 

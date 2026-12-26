@@ -40,10 +40,16 @@ class CallWorker(ThreadWorker):
     failed = QtCore.pyqtSignal(str)
 
     def __init__(self, function):
+        """
+        :param function: What to run. It takes no arguments.
+        """
         super().__init__(None)
         self.function = function
 
     def start(self):
+        """
+        Run the function, and emit its result or what went wrong.
+        """
         try:
             self.succeeded.emit(self.function())
         except UpdateError as error:
@@ -174,15 +180,26 @@ class UpdatesDialog(QtWidgets.QDialog):
 
     @QtCore.pyqtSlot(object)
     def on_downloaded(self, _result):
+        """
+        All updates were downloaded.
+        """
         self._set_downloading(False)
         self.show_plugins()
 
     @QtCore.pyqtSlot(str)
     def on_failed(self, text):
+        """
+        An update could not be downloaded.
+
+        :param text: What went wrong.
+        """
         self._set_downloading(False)
         self.show_plugins(text)
 
     def _set_downloading(self, is_downloading):
+        """
+        Show that there is a download, during which there is nothing to click.
+        """
         self.is_downloading = is_downloading
         self.progress_bar.setVisible(is_downloading)
         self.button_box.setEnabled(not is_downloading)

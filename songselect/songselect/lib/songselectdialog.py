@@ -69,6 +69,9 @@ class SongSelectDialog(QtWidgets.QDialog):
         self.timer.start()
 
     def setup_ui(self):
+        """
+        Make the window: the button for the browser, the downloads, and the folder they are in.
+        """
         self.setObjectName('songselect_browser_dialog')
         self.setWindowTitle(translate('SongSelectPlugin', 'CCLI SongSelect'))
         self.resize(640, 460)
@@ -134,6 +137,9 @@ class SongSelectDialog(QtWidgets.QDialog):
 
     @staticmethod
     def _key(download):
+        """
+        What tells a download from others, and from an older file with the same name.
+        """
         return str(download.path), download.modified
 
     def show_downloads(self, downloads):
@@ -168,19 +174,31 @@ class SongSelectDialog(QtWidgets.QDialog):
         self.update_import_button()
 
     def ticked_downloads(self):
+        """
+        The downloads that are going to be imported.
+        """
         items = [self.song_list.topLevelItem(row) for row in range(self.song_list.topLevelItemCount())]
         return [item.data(0, QtCore.Qt.UserRole) for item in items if item.checkState(0) == QtCore.Qt.Checked]
 
     def update_import_button(self):
+        """
+        Only let the user import when a song is ticked. Enter then does that, and otherwise opens SongSelect.
+        """
         has_ticked = bool(self.ticked_downloads())
         self.import_button.setEnabled(has_ticked)
         (self.import_button if has_ticked else self.open_button).setDefault(True)
 
     def on_item_changed(self, item, _column):
+        """
+        Remember what the user ticked, as the list is filled again when there are other downloads.
+        """
         self._ticks[self._key(item.data(0, QtCore.Qt.UserRole))] = item.checkState(0) == QtCore.Qt.Checked
         self.update_import_button()
 
     def on_open_clicked(self):
+        """
+        Open SongSelect in the browser.
+        """
         if not QtGui.QDesktopServices.openUrl(QtCore.QUrl(SONGSELECT_URL)):
             QtWidgets.QMessageBox.warning(
                 self, self.windowTitle(),
@@ -188,6 +206,9 @@ class SongSelectDialog(QtWidgets.QDialog):
                                               'download are still found.').format(url=SONGSELECT_URL))
 
     def on_folder_clicked(self):
+        """
+        Let the user choose the folder that the browser saves downloads in.
+        """
         folder = QtWidgets.QFileDialog.getExistingDirectory(
             self, translate('SongSelectPlugin', 'Folder Your Browser Saves Downloads In'), str(self.folder.folder))
         if folder:
@@ -217,5 +238,8 @@ class SongSelectDialog(QtWidgets.QDialog):
                 translate('SongSelectPlugin', 'These songs could not be imported:') + '\n\n' + '\n'.join(failed))
 
     def done(self, result):
+        """
+        The window closes: stop looking for downloads.
+        """
         self.timer.stop()
         super().done(result)

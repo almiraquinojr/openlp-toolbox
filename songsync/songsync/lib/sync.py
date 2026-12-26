@@ -192,14 +192,23 @@ class Conflict:
 
     @property
     def remote_deleted(self):
+        """
+        Whether the song was deleted on the other computer.
+        """
         return self.remote.get('deleted') is True
 
     @property
     def remote_computer(self):
+        """
+        The name of the computer that sent the server's version, or an empty text.
+        """
         return self.remote.get('pushed_by') or ''
 
     @property
     def remote_modified(self):
+        """
+        When the server's version was edited, or None.
+        """
         return parse_timestamp(self.remote.get('last_modified'))
 
 
@@ -236,10 +245,16 @@ class SyncReport:
     cancelled: bool = False
 
     def count(self, *kinds):
+        """
+        How many entries have one of these kinds of :class:`Change`.
+        """
         return sum(1 for entry in self.entries if entry.kind in kinds)
 
     @property
     def library_changed(self):
+        """
+        Whether songs changed on this computer, so that OpenLP's list has to be filled again.
+        """
         return bool(self.count(*Change.RECEIVED, Change.DISCARDED))
 
 
@@ -255,6 +270,9 @@ class Pending:
     outgoing: int = 0
 
     def __bool__(self):
+        """
+        Whether there is anything to sync.
+        """
         return bool(self.incoming or self.outgoing)
 
 
@@ -321,6 +339,13 @@ class SyncClient(object):
     Talks to a SongSync server over HTTP.
     """
     def __init__(self, server_url, api_token, version, instance='', timeout=REQUEST_TIMEOUT):
+        """
+        :param server_url: The address of the server.
+        :param api_token: The token that lets this computer in.
+        :param version: The version of the plugin.
+        :param instance: The name of this computer.
+        :param timeout: How many seconds to wait for the server.
+        """
         self.server_url = server_url.strip().rstrip('/')
         self.api_token = api_token.strip()
         self.version = version
@@ -333,9 +358,21 @@ class SyncClient(object):
 
     @property
     def supports_deletions(self):
+        """
+        Whether the server keeps deletions. Known after :meth:`server_info`.
+        """
         return DELETIONS in self.features
 
     def _request(self, method, endpoint, raw=False, **kwargs):
+        """
+        Send a request.
+
+        :param method: The HTTP method.
+        :param endpoint: The path on the server.
+        :param raw: Return the text of the reply, instead of reading it as JSON.
+        :param kwargs: What else ``requests`` has to know, such as the JSON to send.
+        :raises SyncError: When the server cannot be reached, refuses, or gives a reply that cannot be read.
+        """
         if not self.server_url:
             raise SyncError('No server URL is set. Enter one in Settings > SongSync.')
         headers = {'User-Agent': f'{CLIENT_NAME}/{self.version}'}
@@ -443,6 +480,11 @@ class SyncEngine(object):
     Runs one two-way sync.
     """
     def __init__(self, songs_manager, link_manager, client):
+        """
+        :param songs_manager: The database manager of the Songs plugin.
+        :param link_manager: The database manager with the :class:`~.db.SongLink` of each song.
+        :param client: The :class:`SyncClient` for the server.
+        """
         self.songs_manager = songs_manager
         self.link_manager = link_manager
         self.client = client
@@ -776,6 +818,14 @@ class SyncEngine(object):
         return links, gone
 
     def _apply_remote(self, remote, links, by_uuid, report):
+        """
+        Bring one change from the server to this computer, and note in the report what came of it.
+
+        :param remote: The song as the server gives it.
+        :param links: The links by the ID of their song.
+        :param by_uuid: The same links by their UUID.
+        :param report: The :class:`SyncReport` to add to.
+        """
         title = remote.get('title', '')
         computer = remote.get('pushed_by') or ''
         edited = parse_timestamp(remote.get('last_modified'))

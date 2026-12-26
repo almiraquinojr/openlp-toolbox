@@ -33,6 +33,9 @@ from .ending import MAX_SECONDS, Action, actions_for, ensure_ending, get_ending,
 
 
 def action_text(action):
+    """
+    What an :class:`~.ending.Action` is called in the window.
+    """
     return {
         Action.Nothing: translate('ServiceAutomationPlugin', 'Do nothing'),
         Action.Next: translate('ServiceAutomationPlugin', 'Go to the next item'),

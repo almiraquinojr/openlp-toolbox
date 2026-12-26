@@ -54,6 +54,9 @@ class Advancer(QtCore.QObject, RegistryProperties):
         self.waiting_for = None
 
     def start(self):
+        """
+        Follow what is live from now on.
+        """
         self.media_controller.vlc_live_media_stop.connect(self.on_media_ended)
         live = self.live_controller
         live.slidecontroller_changed.connect(self.on_live_changed)
@@ -69,6 +72,9 @@ class Advancer(QtCore.QObject, RegistryProperties):
         live.add_service_manager_item = add_service_manager_item
 
     def stop(self):
+        """
+        Leave the live controller to OpenLP again.
+        """
         self.cancel()
         # Uncovers the class's own method
         del self.live_controller.add_service_manager_item
@@ -76,6 +82,9 @@ class Advancer(QtCore.QObject, RegistryProperties):
         self.live_controller.slidecontroller_changed.disconnect(self.on_live_changed)
 
     def cancel(self):
+        """
+        Forget what was going to happen.
+        """
         self.timer.stop()
         self.waiting_for = None
 
@@ -125,6 +134,11 @@ class Advancer(QtCore.QObject, RegistryProperties):
                 live.preview_widget.current_slide_number() == live.preview_widget.slide_count() - 1)
 
     def wait(self, ending):
+        """
+        Start the time after which the live item goes on.
+
+        :param ending: The :class:`~.ending.Ending` of the live item.
+        """
         self.waiting_for = self.live_controller.service_item
         self.timer.start(ending.seconds * 1000)
 
@@ -156,6 +170,9 @@ class Advancer(QtCore.QObject, RegistryProperties):
             self.wait(ending)
 
     def on_timeout(self):
+        """
+        The time is over: do what was chosen for the end, when the same item is still live and at its end.
+        """
         is_due = self.live_controller.service_item is self.waiting_for and self.is_at_end()
         self.waiting_for = None
         # It can have been changed in the meantime
@@ -193,6 +210,11 @@ class Advancer(QtCore.QObject, RegistryProperties):
         return next((item for item in items if item.is_valid), None)
 
     def go_to(self, item):
+        """
+        Make an item of the service live, and show it.
+
+        :param item: The service item.
+        """
         self.service_manager.set_item_by_uuid(item.unique_identifier)
         live = self.live_controller
         if live.service_item is None or live.service_item.unique_identifier != item.unique_identifier:

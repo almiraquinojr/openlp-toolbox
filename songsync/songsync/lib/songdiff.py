@@ -168,6 +168,12 @@ def _verse_names(left, right):
 
 
 def _fold_text(labels, line_count):
+    """
+    The text of a row that stands for verses that are the same.
+
+    :param labels: The names of the verses.
+    :param line_count: How many lines they have together.
+    """
     if len(labels) == 1:
         subject = f'{labels[0]} is'
     else:

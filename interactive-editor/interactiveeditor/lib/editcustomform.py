@@ -58,6 +58,13 @@ class InteractiveEditCustomForm(InteractiveModeMixin, EditCustomForm, RegistryPr
     backgrounds_kind = CUSTOM
 
     def __init__(self, media_item, parent, manager):
+        """
+        Make OpenLP's own form, and add the interactive editor to it.
+
+        :param media_item: The list of custom slides in the library.
+        :param parent: The window it belongs to.
+        :param manager: The database manager of the Custom Slides plugin.
+        """
         super().__init__(media_item, parent, manager)
         self._was_empty = False
         self._build_interactive_mode()
@@ -94,15 +101,26 @@ class InteractiveEditCustomForm(InteractiveModeMixin, EditCustomForm, RegistryPr
         self.theme_combo_box.currentTextChanged.connect(self._on_theme_changed)
 
     def _add_structure_tools(self, toolbar):
+        """
+        Add the tool for a new slide.
+
+        :param toolbar: The toolbar above the text.
+        """
         toolbar.add_toolbar_action(
             'newSlide', icon=editor_icon('split_slide'),
             tooltip=translate('InteractiveEditorPlugin', 'New slide (Ctrl+Enter).'),
             triggers=lambda: self.interactive_editor.insert_slide_split())
 
     def _slide_texts(self):
+        """
+        The texts in OpenLP's list of slides.
+        """
         return [self.slide_list_view.item(row).text() for row in range(self.slide_list_view.count())]
 
     def _list_parts(self):
+        """
+        The slides in OpenLP's list as (label, text) pairs, to match backgrounds with. They have no labels.
+        """
         return [('', text) for text in self._slide_texts()]
 
     def _enter_interactive_mode(self):
@@ -133,18 +151,32 @@ class InteractiveEditCustomForm(InteractiveModeMixin, EditCustomForm, RegistryPr
         self.on_current_row_changed(self.slide_list_view.currentRow())
 
     def _validate(self):
+        """
+        Bring OpenLP's list up to date before it is checked and saved.
+        """
         # Every way of saving starts with this
         if self.is_interactive:
             self._write_to_list()
         return super()._validate()
 
     def save_custom(self):
+        """
+        Save the backgrounds too.
+
+        :return: Whether the slides were saved.
+        """
         is_saved = super().save_custom()
         if is_saved:
             self._save_backgrounds(self.custom_slide.id, self.custom_slide.title)
         return is_saved
 
     def load_custom(self, id, preview=False):
+        """
+        Load the backgrounds too, and link the form to the preview when it was opened from there.
+
+        :param id: The ID of the custom slides, or 0 for new ones.
+        :param preview: Whether they are edited from the preview.
+        """
         super().load_custom(id, preview)
         self._load_backgrounds(id, self.custom_slide.title)
         self._link_preview(CustomPreviewLink, preview)

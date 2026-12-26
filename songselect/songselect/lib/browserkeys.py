@@ -51,21 +51,33 @@ GW_HWNDNEXT = 2
 
 # Without ctypes.wintypes, which OpenLP's own build may not come with
 class _KeyboardInput(ctypes.Structure):
+    """
+    A key, as Windows' ``KEYBDINPUT``.
+    """
     _fields_ = [('wVk', ctypes.c_ushort), ('wScan', ctypes.c_ushort), ('dwFlags', ctypes.c_ulong),
                 ('time', ctypes.c_ulong), ('dwExtraInfo', ctypes.c_size_t)]
 
 
 class _MouseInput(ctypes.Structure):
+    """
+    The mouse, as Windows' ``MOUSEINPUT``.
+    """
     # Not used, but the largest of the kinds of input: Windows checks the size
     _fields_ = [('dx', ctypes.c_long), ('dy', ctypes.c_long), ('mouseData', ctypes.c_ulong),
                 ('dwFlags', ctypes.c_ulong), ('time', ctypes.c_ulong), ('dwExtraInfo', ctypes.c_size_t)]
 
 
 class _InputUnion(ctypes.Union):
+    """
+    One of the kinds of input.
+    """
     _fields_ = [('ki', _KeyboardInput), ('mi', _MouseInput)]
 
 
 class _Input(ctypes.Structure):
+    """
+    Something that is pressed, as Windows' ``INPUT``.
+    """
     _fields_ = [('type', ctypes.c_ulong), ('union', _InputUnion)]
 
 
@@ -228,6 +240,11 @@ class BrowserTab(QtCore.QObject):
         return True
 
     def _then(self, step):
+        """
+        Do the next step, once the browser has handled the keys of this one.
+
+        :param step: The method to call.
+        """
         # Nothing more once it is cancelled
         QtCore.QTimer.singleShot(KEY_DELAY, lambda: self.is_busy and step())
 
@@ -240,18 +257,27 @@ class BrowserTab(QtCore.QObject):
             self.clipboard.setMimeData(self._old_contents)
 
     def _go_to_address_bar(self):
+        """
+        Go to the address bar, which selects the address.
+        """
         if press_with_control(COPY_LINK[0]):
             self._then(self._copy_address)
         else:
             self._finish(False)
 
     def _copy_address(self):
+        """
+        Copy the address, to see which page the tab has.
+        """
         if press_with_control(COPY_LINK[1]):
             self._then(self._paste_address)
         else:
             self._finish(False)
 
     def _paste_address(self):
+        """
+        Put the new address in the place of the old one, when the tab has a page of the website.
+        """
         if not self.clipboard.text().startswith(self.website):
             self._finish(False)
             return
@@ -262,10 +288,18 @@ class BrowserTab(QtCore.QObject):
             self._finish(False)
 
     def _press_enter(self):
+        """
+        Go to the new address.
+        """
         is_pressed = active_program() in BROWSERS and send_keys([(KEY_ENTER, True), (KEY_ENTER, False)])
         self._finish(is_pressed)
 
     def _finish(self, is_open):
+        """
+        Put the clipboard back, and open the page that was asked for in the meantime, if any.
+
+        :param is_open: Whether the page was opened in the tab. If not, ``failed`` is emitted.
+        """
         self.clipboard.setMimeData(self._old_contents)
         self._old_contents = None
         url, next_url = self._url, self._next_url
