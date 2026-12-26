@@ -169,10 +169,9 @@ jobs:
           done
           exit $failed
 
-  # The other plugins are the same on every system; this one is only for Windows. Toolbox Updates is tested here too, as
-  # replacing files is different on Windows. So are Stage Designer and Theme Designer, which need a screen for Qt's
-  # web engine.
-  wps-office:
+  # The plugins that need Windows for their tests: WPS Office is only for Windows, Stage Designer and Theme Designer need
+  # a screen for Qt's web engine, and for Toolbox Updates replacing files is different on Windows.
+  plugins-windows:
     runs-on: windows-latest
     timeout-minutes: 10
     env:
@@ -189,7 +188,7 @@ jobs:
           git clone --depth 1 --branch 3.1.7 https://gitlab.com/openlp/openlp.git .openlp
           python -m pip install -r requirements-dev.txt
 
-      - name: Test the plugin
+      - name: Test WPS Office
         working-directory: wps-office
         run: python -m pytest
 
@@ -207,7 +206,7 @@ jobs:
 
   release:
     if: needs.prepare.outputs.release == 'true'
-    needs: [prepare, lint, windows, macos-linux, plugins, wps-office]
+    needs: [prepare, lint, windows, macos-linux, plugins, plugins-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

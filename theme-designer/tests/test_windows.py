@@ -152,6 +152,39 @@ def test_changes_are_shown_at_once(editor):
     assert shows(editor, '.footer', 'fontStyle', 'italic') is True
 
 
+def test_a_theme_that_the_wizard_saved(open_editor):
+    # GIVEN: A theme with what OpenLP's own wizard makes of the numbers: letter spacing has decimals, places can too
+    settings = {'font_main_letter_adjustment': 1.5, 'font_footer_letter_adjustment': 0.0, 'font_main_height': 691.2,
+                'font_footer_height': 76.8, 'font_footer_y': 691.2, 'font_footer_size': 0}
+
+    # WHEN: It is opened
+    editor = open_editor('Sunset', **settings)
+
+    # THEN: It is shown as it is, and nothing is changed
+    assert field(editor, 'font_main_letter_adjustment').spin.value() == 1.5
+    assert shows(editor, SLIDE, 'letterSpacing', '1.5px') is True
+    assert {name: editor.design[name] for name in settings} == settings
+    assert not editor.is_changed()
+
+
+def test_letter_spacing_has_decimals(editor):
+    # GIVEN: The field for letter spacing
+    letters = field(editor, 'font_main_letter_adjustment')
+
+    # WHEN: A number with decimals is typed
+    letters.spin.setValue(2.75)
+
+    # THEN: The slider next to it does not round it
+    assert editor.design['font_main_letter_adjustment'] == letters.spin.value() == 2.75
+    assert letters.slider.value() == 3
+
+    # WHEN: The slider is moved
+    letters.slider.setValue(5)
+
+    # THEN: The number follows
+    assert editor.design['font_main_letter_adjustment'] == letters.spin.value() == 5
+
+
 def test_drag_an_area(editor):
     # GIVEN: An area with room around it
     editor.edit(themes.make_place(MAIN, 200, 100, 1000, 500))
