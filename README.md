@@ -11,6 +11,7 @@ build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP
 | [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. Windows only. |
 | [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown. |
 | [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a video loops, or between songs with the same background video; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
+| [Stage Designer](stage-designer/README.md) | Makes stage views on a canvas, for the band, the speaker or a stream in OBS, without code. Also sends a message or a timer to the stage, and has a code editor. |
 | [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins when OpenLP starts. Comes with any of them. |
 
 ## Install
@@ -30,7 +31,7 @@ Before changing anything, the installer backs up the song databases to
 *Settings > Advanced*, but not that of a portable OpenLP: give that with `/DATADIR="<folder>"`. To restore a backup,
 close OpenLP and copy its `songsync` and `songs` folders back over the ones in the data folder.
 
-For unattended installs, add `/VERYSILENT /COMPONENTS="songselect,interactiveeditor,songsync,wpsoffice,serviceautomation,tweaks"` with the plugins to
+For unattended installs, add `/VERYSILENT /COMPONENTS="songselect,interactiveeditor,songsync,wpsoffice,serviceautomation,tweaks,stagedesigner"` with the plugins to
 have; without `/COMPONENTS` the plugins already installed are updated.
 
 **macOS and Linux:** close OpenLP, and run this in a terminal. It downloads the installer to the folder the terminal is
@@ -45,14 +46,14 @@ bash OpenLP-Toolbox/install.sh
 
 It asks which plugins you want, and does the same as the Windows installer: run it again to change your choice. Do not use `sudo`. `install.sh --uninstall` removes the plugins, `--show` shows the folders it
 uses, and `--help` lists the other options, such as `--data-dir` for a portable OpenLP. For unattended installs, use
-`--unattended`, or `--plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks` with the plugins to have.
+`--unattended`, or `--plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks,stagedesigner` with the plugins to have.
 
 The backups are in `~/Library/Application Support/openlp/songsync-backups/` on macOS and
 `~/.local/share/openlp/songsync-backups/` on Linux. OpenLP's Flatpak is found when it is the only OpenLP; otherwise add
 `--flatpak`. The OpenLP that Debian or Ubuntu comes with can be older than the 3.1.7 the plugins need.
 
 **By hand:** close OpenLP and copy the plugin's folder (`songselect/songselect`,
-`interactive-editor/interactiveeditor`, `songsync/songsync`, `wps-office/wpsoffice`, `service-automation/serviceautomation`, `tweaks/tweaks` or
+`interactive-editor/interactiveeditor`, `songsync/songsync`, `wps-office/wpsoffice`, `service-automation/serviceautomation`, `tweaks/tweaks`, `stage-designer/stagedesigner` or
 `toolbox-updates/toolboxupdates`) into OpenLP's community plugins folder:
 
 | OS      | Folder                                                       |
@@ -80,7 +81,7 @@ Each plugin has its own tests, run from its folder:
 
 ```powershell
 $env:QT_QPA_PLATFORM='offscreen'
-foreach ($plugin in 'songselect', 'interactive-editor', 'songsync', 'wps-office', 'service-automation', 'tweaks', 'toolbox-updates') { Push-Location $plugin; ..\.venv\Scripts\python -m pytest; Pop-Location }
+foreach ($plugin in 'songselect', 'interactive-editor', 'songsync', 'wps-office', 'service-automation', 'tweaks', 'stage-designer', 'toolbox-updates') { Push-Location $plugin; ..\.venv\Scripts\python -m pytest; Pop-Location }
 $env:QT_QPA_PLATFORM=$null
 .venv\Scripts\flake8
 ```
@@ -96,6 +97,8 @@ With OpenLP closed:
 - `.venv\Scripts\python tweaks\tests\openlp_session.py <video> <OpenLP.exe>` plays a short video in an installed OpenLP on
   Windows, as a theme's background and from the Media library, and looks at the screen for black in between.
   `tweaks\tests\service_session.py` edits songs and custom slides that are in the service, in an OpenLP from source.
+- `.venv\Scripts\python stage-designer\tests\openlp_session.py <OpenLP.exe>` makes stages in an installed OpenLP on Windows, and
+  looks at them as a screen on the network does.
 - `.venv\Scripts\python toolbox-updates\tests\openlp_session.py` delivers an update to OpenLP from a server on this computer.
   With the path of an installed `OpenLP.exe`, it uses that one.
 - `pwsh installer\installer-test.ps1` checks the Windows installer in a temporary folder.

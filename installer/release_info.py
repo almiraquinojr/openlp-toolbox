@@ -16,6 +16,7 @@ PLUGIN_FILES = [
     'wps-office/wpsoffice/wpsofficeplugin.py',
     'service-automation/serviceautomation/serviceautomationplugin.py',
     'tweaks/tweaks/tweaksplugin.py',
+    'stage-designer/stagedesigner/stagedesignerplugin.py',
     'toolbox-updates/toolboxupdates/toolboxupdatesplugin.py',
 ]
 RELEASE_TAG = re.compile(r'\d{4}\.\d\d\.\d\d(\.\d+)?')

@@ -22,7 +22,7 @@
 ;
 ; Command-line parameters (besides Inno Setup's own, such as /SILENT, /VERYSILENT and /DIR=):
 ;   /COMPONENTS="songsync,songselect"   The plugins to have installed: songselect, interactiveeditor, songsync,
-;                            wpsoffice, serviceautomation, tweaks.
+;                            wpsoffice, serviceautomation, tweaks, stagedesigner.
 ;                            Others are removed. Without it, a silent install updates the plugins already there.
 ;   /DATADIR="<folder>"      OpenLP's data folder, when it cannot be found on its own (portable mode).
 ;   /BACKUPDIR="<folder>"    Where to put the backups instead of %APPDATA%\openlp\songsync-backups.
@@ -54,6 +54,7 @@
 #define WpsOfficeSource Root + "wps-office\wpsoffice"
 #define ServiceAutomationSource Root + "service-automation\serviceautomation"
 #define TweaksSource Root + "tweaks\tweaks"
+#define StageDesignerSource Root + "stage-designer\stagedesigner"
 #define UpdatesSource Root + "toolbox-updates\toolboxupdates"
 
 ; ReadPluginVersion: sets PluginVersion from the __version__ line in PluginFile
@@ -96,6 +97,9 @@
 #define public PluginFile TweaksSource + "\tweaksplugin.py"
 #expr ReadPluginVersion
 #define TweaksVersion PluginVersion
+#define public PluginFile StageDesignerSource + "\stagedesignerplugin.py"
+#expr ReadPluginVersion
+#define StageDesignerVersion PluginVersion
 #define public PluginFile UpdatesSource + "\toolboxupdatesplugin.py"
 #expr ReadPluginVersion
 #define UpdatesVersion PluginVersion
@@ -142,6 +146,7 @@ Name: "songsync"; Description: "SongSync {#SongSyncVersion} - keep songs the sam
 Name: "wpsoffice"; Description: "WPS Office {#WpsOfficeVersion} - show presentations with WPS Office"; Types: custom
 Name: "serviceautomation"; Description: "Service Automation {#ServiceAutomationVersion} - start items at a time or after another one, and a countdown"; Types: custom
 Name: "tweaks"; Description: "Tweaks {#TweaksVersion} - small corrections of OpenLP, to choose from"; Types: custom
+Name: "stagedesigner"; Description: "Stage Designer {#StageDesignerVersion} - make stage views for the band, the speaker or a stream"; Types: custom
 
 [InstallDelete]
 ; The code is replaced as a whole when a plugin is updated, and removed when it was unticked. A newer one is kept.
@@ -159,10 +164,13 @@ Type: filesandordirs; Name: "{app}\plugins\wpsoffice\lib"; Check: RemovesCode('w
 Type: filesandordirs; Name: "{app}\plugins\wpsoffice\__pycache__"; Check: RemovesCode('wpsoffice')
 Type: files; Name: "{app}\plugins\serviceautomation\*.py"; Check: RemovesCode('serviceautomation')
 Type: files; Name: "{app}\plugins\tweaks\*.py"; Check: RemovesCode('tweaks')
+Type: files; Name: "{app}\plugins\stagedesigner\*.py"; Check: RemovesCode('stagedesigner')
 Type: filesandordirs; Name: "{app}\plugins\serviceautomation\lib"; Check: RemovesCode('serviceautomation')
 Type: filesandordirs; Name: "{app}\plugins\tweaks\lib"; Check: RemovesCode('tweaks')
+Type: filesandordirs; Name: "{app}\plugins\stagedesigner\lib"; Check: RemovesCode('stagedesigner')
 Type: filesandordirs; Name: "{app}\plugins\serviceautomation\__pycache__"; Check: RemovesCode('serviceautomation')
 Type: filesandordirs; Name: "{app}\plugins\tweaks\__pycache__"; Check: RemovesCode('tweaks')
+Type: filesandordirs; Name: "{app}\plugins\stagedesigner\__pycache__"; Check: RemovesCode('stagedesigner')
 Type: files; Name: "{app}\plugins\toolboxupdates\*.py"; Check: RemovesCode('toolboxupdates')
 Type: filesandordirs; Name: "{app}\plugins\toolboxupdates\lib"; Check: RemovesCode('toolboxupdates')
 Type: filesandordirs; Name: "{app}\plugins\toolboxupdates\__pycache__"; Check: RemovesCode('toolboxupdates')
@@ -179,7 +187,8 @@ Source: "{#SongSyncSource}\*"; DestDir: "{app}\plugins\songsync"; Components: so
 Source: "{#WpsOfficeSource}\*"; DestDir: "{app}\plugins\wpsoffice"; Components: wpsoffice; Check: RemovesCode('wpsoffice'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#ServiceAutomationSource}\*"; DestDir: "{app}\plugins\serviceautomation"; Components: serviceautomation; Check: RemovesCode('serviceautomation'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#TweaksSource}\*"; DestDir: "{app}\plugins\tweaks"; Components: tweaks; Check: RemovesCode('tweaks'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
-Source: "{#UpdatesSource}\*"; DestDir: "{app}\plugins\toolboxupdates"; Components: songselect or interactiveeditor or songsync or wpsoffice or serviceautomation or tweaks; Check: RemovesCode('toolboxupdates'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
+Source: "{#StageDesignerSource}\*"; DestDir: "{app}\plugins\stagedesigner"; Components: stagedesigner; Check: RemovesCode('stagedesigner'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
+Source: "{#UpdatesSource}\*"; DestDir: "{app}\plugins\toolboxupdates"; Components: songselect or interactiveeditor or songsync or wpsoffice or serviceautomation or tweaks or stagedesigner; Check: RemovesCode('toolboxupdates'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 
 [UninstallDelete]
 ; Everything a plugin has, not only what this installer put there: also byte code OpenLP's Python wrote, and the files
@@ -202,12 +211,16 @@ Type: filesandordirs; Name: "{app}\plugins\wpsoffice\__pycache__"
 Type: dirifempty; Name: "{app}\plugins\wpsoffice"
 Type: files; Name: "{app}\plugins\serviceautomation\*.py"
 Type: files; Name: "{app}\plugins\tweaks\*.py"
+Type: files; Name: "{app}\plugins\stagedesigner\*.py"
 Type: filesandordirs; Name: "{app}\plugins\serviceautomation\lib"
 Type: filesandordirs; Name: "{app}\plugins\tweaks\lib"
+Type: filesandordirs; Name: "{app}\plugins\stagedesigner\lib"
 Type: filesandordirs; Name: "{app}\plugins\serviceautomation\__pycache__"
 Type: filesandordirs; Name: "{app}\plugins\tweaks\__pycache__"
+Type: filesandordirs; Name: "{app}\plugins\stagedesigner\__pycache__"
 Type: dirifempty; Name: "{app}\plugins\serviceautomation"
 Type: dirifempty; Name: "{app}\plugins\tweaks"
+Type: dirifempty; Name: "{app}\plugins\stagedesigner"
 Type: files; Name: "{app}\plugins\toolboxupdates\*.py"
 Type: filesandordirs; Name: "{app}\plugins\toolboxupdates\lib"
 Type: filesandordirs; Name: "{app}\plugins\toolboxupdates\__pycache__"
@@ -484,7 +497,7 @@ var
   I: Integer;
   Any: Boolean;
 begin
-  Names := ['songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks'];
+  Names := ['songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner'];
   Any := False;
   for I := 0 to GetArrayLength(Names) - 1 do
     Any := Any or IsPluginInstalled(Names[I]);
@@ -522,6 +535,7 @@ begin
     'wpsoffice': Result := '{#WpsOfficeVersion}';
     'serviceautomation': Result := '{#ServiceAutomationVersion}';
     'tweaks': Result := '{#TweaksVersion}';
+    'stagedesigner': Result := '{#StageDesignerVersion}';
     'toolboxupdates': Result := '{#UpdatesVersion}';
   end;
 end;
@@ -540,7 +554,7 @@ function RemovesCode(Name: String): Boolean;
 begin
   { Toolbox Updates is no choice of its own: it comes with any other }
   if Name = 'toolboxupdates' then
-    Result := not (WizardIsComponentSelected('songselect or interactiveeditor or songsync or wpsoffice or serviceautomation or tweaks') and IsNewerInstalled(Name))
+    Result := not (WizardIsComponentSelected('songselect or interactiveeditor or songsync or wpsoffice or serviceautomation or tweaks or stagedesigner') and IsNewerInstalled(Name))
   else
     Result := not (WizardIsComponentSelected(Name) and IsNewerInstalled(Name));
 end;
@@ -560,6 +574,7 @@ begin
   NameNewerVersion('wpsoffice', 'WPS Office', Text);
   NameNewerVersion('serviceautomation', 'Service Automation', Text);
   NameNewerVersion('tweaks', 'Tweaks', Text);
+  NameNewerVersion('stagedesigner', 'Stage Designer', Text);
 end;
 
 procedure InitializeWizard();
@@ -604,7 +619,8 @@ begin
              RemovedPlugin('songsync', 'SongSync') +
              RemovedPlugin('wpsoffice', 'WPS Office') +
              RemovedPlugin('serviceautomation', 'Service Automation') +
-             RemovedPlugin('tweaks', 'Tweaks');
+             RemovedPlugin('tweaks', 'Tweaks') +
+             RemovedPlugin('stagedesigner', 'Stage Designer');
   if Removed <> '' then
     Result := Result + NewLine + NewLine + 'Will be removed:' + NewLine + Removed;
   Kept := KeptPlugin('songselect', 'SongSelect in Your Browser') +
@@ -612,7 +628,8 @@ begin
           KeptPlugin('songsync', 'SongSync') +
           KeptPlugin('wpsoffice', 'WPS Office') +
           KeptPlugin('serviceautomation', 'Service Automation') +
-          KeptPlugin('tweaks', 'Tweaks');
+          KeptPlugin('tweaks', 'Tweaks') +
+          KeptPlugin('stagedesigner', 'Stage Designer');
   if Kept <> '' then
     Result := Result + NewLine + NewLine + 'Already newer than in this installer, and kept:' + NewLine + Kept;
 end;
@@ -647,6 +664,7 @@ begin
     RemoveDir(ExpandConstant('{app}\plugins\wpsoffice'));
     RemoveDir(ExpandConstant('{app}\plugins\serviceautomation'));
     RemoveDir(ExpandConstant('{app}\plugins\tweaks'));
+    RemoveDir(ExpandConstant('{app}\plugins\stagedesigner'));
     RemoveDir(ExpandConstant('{app}\plugins\toolboxupdates'));
   end;
 end;
@@ -670,6 +688,8 @@ begin
     Text := Text + #13#10 + #13#10 + 'Service Automation: right-click an item in the service, and choose Automation.';
   if WizardIsComponentSelected('tweaks') then
     Text := Text + #13#10 + #13#10 + 'Tweaks: choose them in Settings > Configure OpenLP > Tweaks.';
+  if WizardIsComponentSelected('stagedesigner') then
+    Text := Text + #13#10 + #13#10 + 'Stage Designer: choose Tools > Stage Designer.';
   if BackupFolder <> '' then
     Text := Text + #13#10 + #13#10 + 'The song databases were backed up to:' + #13#10 + BackupFolder;
   WizardForm.FinishedLabel.Caption := Text;

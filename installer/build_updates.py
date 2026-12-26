@@ -20,8 +20,11 @@ TITLES = {
     'wpsoffice': 'WPS Office',
     'serviceautomation': 'Service Automation',
     'tweaks': 'Tweaks',
+    'stagedesigner': 'Stage Designer',
     'toolboxupdates': 'Toolbox Updates',
 }
+# The files that plugins have
+SUFFIXES = '.py', '.html', '.css', '.js'
 # The OpenLP versions the plugins are for: from the first one, up to but not including the second
 OPENLP_VERSIONS = '3.1.7', '3.2'
 
@@ -37,8 +40,10 @@ def build(release, out):
         source = (REPO / plugin_file).parent
         archive_file = out / f'{source.name}.zip'
         with zipfile.ZipFile(archive_file, 'w', zipfile.ZIP_DEFLATED) as archive:
-            for path in sorted(source.rglob('*.py')):
-                archive.write(path, path.relative_to(source.parent).as_posix())
+            for path in sorted(source.rglob('*')):
+                # (Stage Designer also has web pages)
+                if path.suffix in SUFFIXES:
+                    archive.write(path, path.relative_to(source.parent).as_posix())
         plugins[source.name] = {
             'title': TITLES[source.name],
             'version': read_version((REPO / plugin_file).read_text(encoding='utf-8'), plugin_file),

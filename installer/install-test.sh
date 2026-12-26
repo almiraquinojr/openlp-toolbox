@@ -90,6 +90,7 @@ source_of() {
         songsync) echo "$repo/songsync/songsync" ;;
         serviceautomation) echo "$repo/service-automation/serviceautomation" ;;
         tweaks) echo "$repo/tweaks/tweaks" ;;
+        stagedesigner) echo "$repo/stage-designer/stagedesigner" ;;
         toolboxupdates) echo "$repo/toolbox-updates/toolboxupdates" ;;
     esac
 }
@@ -145,7 +146,7 @@ data_folder_shown() { run --show; printf '%s\n' "$output" | sed -n 's/^Data fold
 echo 'First install, no OpenLP data yet'
 run --unattended
 check 'it succeeds' same "$code" 0
-check 'all plugins are installed' has_exactly songselect interactiveeditor songsync serviceautomation tweaks
+check 'all plugins are installed' has_exactly songselect interactiveeditor songsync serviceautomation tweaks stagedesigner
 check 'nothing to back up, no backup made' same "$(backup_count)" 0
 
 check 'it knows its build date' holds "$("$BASH" "$setup" --help)" 'OpenLP Toolbox (2026.12.23.1)'
@@ -169,12 +170,12 @@ check 'the list shows the newer version' holds "$output" "SongSync ${songsync_ve
 for version in 0.0.99 "$songsync_version" nonsense; do
     set_version "$version"
     run --unattended
-    check "$version is replaced" has_exactly songselect interactiveeditor songsync serviceautomation tweaks
+    check "$version is replaced" has_exactly songselect interactiveeditor songsync serviceautomation tweaks stagedesigner
 done
 set_version 99.0.0
 run --plugins songselect,interactiveeditor
 check 'a newer one can still be removed' has_exactly songselect interactiveeditor
-run --plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks
+run --plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks,stagedesigner
 
 echo 'Choosing plugins'
 add_leftovers songsync

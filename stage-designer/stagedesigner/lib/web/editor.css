@@ -1,0 +1,12 @@
+body { background: #404040; -webkit-user-select: none; user-select: none; font-family: 'Segoe UI', sans-serif; }
+#view, #marks { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; outline: none; }
+#pattern { position: absolute; background: repeating-conic-gradient(#8a8a8a 0 25%, #787878 0 50%) 0 0/24px 24px; }
+#marks { cursor: default; }
+.sd-dim { opacity: .12; }
+.sd-dim.chosen { opacity: .8; }
+.mark { position: absolute; box-sizing: border-box; border: 1px dashed rgba(150,150,150,.75); }
+.mark.over { border: 1px solid #7fb5ea; }
+.mark.on { border: 2px solid #2a82da; }
+.handle { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 1px solid #2a82da; }
+.guide { position: absolute; background: #ff4fa3; display: none; }
+.badge { position: absolute; display: none; background: #2a82da; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; transform: translateX(-50%); }
