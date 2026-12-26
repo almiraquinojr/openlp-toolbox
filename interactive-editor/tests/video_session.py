@@ -37,6 +37,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'installer'))
+from bundle import copy_plugin  # noqa: E402
+
 PROJECT = Path(__file__).resolve().parents[1]
 TIME_LIMIT = 80
 SETTINGS = """[core]
@@ -368,8 +371,7 @@ def play(sandbox, openlp_exe, videos):
     (sandbox / 'portable' / 'Data' / 'OpenLP.ini').write_text(
         SETTINGS.format(transitions='true' if os.environ.get('SESSION_TRANSITIONS') else 'false'))
     plugins = sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins'
-    shutil.copytree(PROJECT / 'interactiveeditor', plugins / 'interactiveeditor',
-                    ignore=shutil.ignore_patterns('__pycache__'))
+    copy_plugin(PROJECT / 'interactiveeditor', plugins / 'interactiveeditor')
     (plugins / 'driver').mkdir()
     (plugins / 'driver' / '__init__.py').touch()
     (plugins / 'driver' / 'driverplugin.py').write_text(DRIVER, encoding='utf-8')

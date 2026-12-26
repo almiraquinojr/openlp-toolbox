@@ -44,13 +44,13 @@ def get_samples():
     """
     The samples to choose from, as (key, name) pairs.
     """
-    return [(SONG, translate('StageDesignerPlugin', 'Sample Song')),
-            (BIBLE, translate('StageDesignerPlugin', 'Sample Bible Verse')),
-            (LONG_BIBLE, translate('StageDesignerPlugin', 'Long Bible Verse')),
-            (OTHER, translate('StageDesignerPlugin', 'Presentation')),
-            (BLANK, translate('StageDesignerPlugin', 'Hidden Screen')),
-            (NOTHING, translate('StageDesignerPlugin', 'Nothing Live')),
-            (LIVE, translate('StageDesignerPlugin', 'What Is Live Now'))]
+    return [(SONG, translate('Toolbox', 'Sample Song')),
+            (BIBLE, translate('Toolbox', 'Sample Bible Verse')),
+            (LONG_BIBLE, translate('Toolbox', 'Long Bible Verse')),
+            (OTHER, translate('Toolbox', 'Presentation')),
+            (BLANK, translate('Toolbox', 'Hidden Screen')),
+            (NOTHING, translate('Toolbox', 'Nothing Live')),
+            (LIVE, translate('Toolbox', 'What Is Live Now'))]
 
 
 def _without_chords(text):
@@ -99,7 +99,8 @@ def _sample_item(sample):
     """
     if sample in (SONG, BLANK):
         return _item('songs', 'Amazing Grace', ['Amazing Grace', 'Written by: John Newton'], VERSES,
-                     notes=translate('StageDesignerPlugin', 'Repeat the last line'))
+                     notes=translate('Toolbox', 'Repeat the last line'),
+                     audit=['Amazing Grace', ['John Newton'], 'Public Domain', '22025'])
     if sample == BIBLE:
         return _psalm([('1', '23:1 The LORD is my shepherd; I shall not want.'),
                        ('2', '23:2 He maketh me to lie down in green pastures: he leadeth me beside the still '
@@ -109,8 +110,8 @@ def _sample_item(sample):
                        ('1', 'for thou art with me; thy rod and thy staff they comfort me.'),
                        ('2', '23:5 Thou preparest a table before me in the presence of mine enemies.')], 6)
     if sample == OTHER:
-        title = translate('StageDesignerPlugin', 'Announcements')
-        return _item('presentations', title, [], [(1, title), (2, translate('StageDesignerPlugin', 'Coffee'))])
+        title = translate('Toolbox', 'Announcements')
+        return _item('presentations', title, [], [(1, title), (2, translate('Toolbox', 'Coffee'))])
     return {}
 
 
@@ -121,24 +122,29 @@ def get_state(sample):
     :param sample: One of the keys of :func:`get_samples`.
     :return: A dictionary with the live ``item``, the ``status``, the ``service`` and the ``control`` state.
     """
-    status = {'twelve': False, 'blank': sample == BLANK, 'theme': False, 'display': False}
+    settings = Registry().get('settings')
+    twelve = bool(settings and settings.value('api/twelve hour'))
+    status = {'twelve': twelve, 'blank': sample == BLANK, 'theme': False, 'display': False}
     # A timer that is stopped, so that the previews do not change by themselves
     control = {'message': '', 'timer': {'mode': 'down', 'duration': 1455, 'running': False, 'elapsed': 0, 'started': 0},
                'now': int(time.time() * 1000)}
     if sample == LIVE:
         return get_live_state(control)
     item = _sample_item(sample)
-    service = [{'title': translate('StageDesignerPlugin', 'Welcome'), 'selected': False},
+    service = [{'title': translate('Toolbox', 'Welcome'), 'selected': False},
                {'title': item.get('title') or 'Amazing Grace', 'selected': bool(item)},
-               {'title': translate('StageDesignerPlugin', 'Sermon'), 'selected': False}]
+               {'title': translate('Toolbox', 'Sermon'), 'selected': False}]
     return {'item': item, 'status': status, 'service': service, 'control': control}
 
 
-def get_live_state(control):
+def get_live_state(control, live=None):
     """
     What is live in OpenLP, the same as its web API says.
+
+    :param live: Another slide controller to do so for, such as that of the preview.
     """
-    live, manager, settings = (Registry().get(name) for name in ('live_controller', 'service_manager', 'settings'))
+    live = live or Registry().get('live_controller')
+    manager, settings = (Registry().get(name) for name in ('service_manager', 'settings'))
     item, service_item = {}, live.service_item if live else None
     if service_item:
         try:

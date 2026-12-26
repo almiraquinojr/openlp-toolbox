@@ -79,3 +79,12 @@ class History:
         self._index = max(0, min(len(self._versions) - 1, self._index + by))
         self._last = None, 0
         return copy.deepcopy(self._versions[self._index])
+
+    def update(self, function):
+        """
+        Change all versions, for something that is not undone.
+
+        :param function: Is called with each version, to change it.
+        """
+        for version in self._versions:
+            function(version)

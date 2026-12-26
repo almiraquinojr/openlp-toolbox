@@ -17,6 +17,7 @@ PLUGIN_FILES = [
     'service-automation/serviceautomation/serviceautomationplugin.py',
     'tweaks/tweaks/tweaksplugin.py',
     'stage-designer/stagedesigner/stagedesignerplugin.py',
+    'theme-designer/themedesigner/themedesignerplugin.py',
     'toolbox-updates/toolboxupdates/toolboxupdatesplugin.py',
 ]
 RELEASE_TAG = re.compile(r'\d{4}\.\d\d\.\d\d(\.\d+)?')

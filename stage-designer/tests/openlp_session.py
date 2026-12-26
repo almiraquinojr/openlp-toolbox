@@ -28,72 +28,17 @@ and ports, so it does not touch the installed plugins and stages. It takes about
 set to a folder, pictures of the windows are kept there. With SESSION_WAIT set to a number of seconds, OpenLP stays open
 that long at the end, with its stages at http://127.0.0.1:4326/stage/band/.
 """
-import json
-import os
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-TIME_LIMIT = 55
-SETTINGS = """[core]
-application%20version=3.1.7
-has%20run%20wizard=true
-show%20splash=false
-update%20check=false
-display%20on%20monitor=false
-[advanced]
-enable%20exit%20confirmation=false
-[settings]
-version=3
-[api]
-update%20check=false
-port=4326
-websocket%20port=4327
-ip%20address=127.0.0.1
-"""
-# Loaded by OpenLP as if it were a plugin, so that it also works in an installed OpenLP
-DRIVER = r'''
-import faulthandler, json, os, time, traceback
-from pathlib import Path
-from PyQt5 import QtCore, QtWebEngineWidgets, QtWidgets
-from openlp.core.common.registry import Registry
-from openlp.core.lib.serviceitem import ServiceItem
-from openlp.core.ui import HideMode
+sys.path.insert(0, str(REPO / 'common' / 'tests'))
+from session import main  # noqa: E402
 
-sandbox = Path(os.environ['SESSION_SANDBOX'])
-pictures = Path(os.environ.get('SESSION_SCREENSHOTS') or sandbox)
-said = {'steps': []}
-stack_file = open(sandbox / 'stack.log', 'w')
-faulthandler.dump_traceback_later(int(os.environ['SESSION_TIME_LIMIT']) - 15, file=stack_file)
-timer = QtCore.QTimer()
+SCENARIO = r'''
 VISIBLE = """[].filter.call(document.querySelectorAll('.sd-block'), function (e) {
     return getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e.parentNode).opacity !== '0'
 }).map(function (e) { return e.innerText.trim() })"""
-
-
-def until(condition, seconds=6):
-    end = time.time() + seconds
-    while True:
-        # Without a pause, as the web engine needs many rounds to load a page
-        QtWidgets.QApplication.processEvents(QtCore.QEventLoop.AllEvents, 20)
-        value = condition()
-        if value or time.time() > end:
-            return value
-
-
-def check(ok, what, found=''):
-    said['steps'].append([bool(ok), what, str(found)])
-    (sandbox / 'said.json').write_text(json.dumps(said))
-
-
-def js(view, code):
-    answers = []
-    view.page().runJavaScript(f'JSON.stringify({code})', answers.append)
-    until(lambda: answers, 3)
-    return json.loads(answers[0]) if answers and answers[0] else None
 
 
 def open_screen(slug):
@@ -244,78 +189,7 @@ def scenario():
     for view in (band, musicians, stream, speaker, late):
         view.close()
         view.deleteLater()
-
-
-def drive():
-    if not getattr(Registry().get('application'), 'is_event_loop_active', False):
-        # OpenLP's own messages while it starts
-        message = QtWidgets.QApplication.activeModalWidget()
-        if isinstance(message, QtWidgets.QMessageBox):
-            message.accept()
-        return
-    timer.stop()
-    try:
-        until(lambda: False, 1)
-        scenario()
-    except Exception:
-        said['error'] = traceback.format_exc()
-    (sandbox / 'said.json').write_text(json.dumps(said))
-    Registry().get('service_manager').set_modified(False)
-    Registry().get('main_window').close()
-
-
-timer.timeout.connect(drive)
-timer.start(200)
 '''
 
-
-def play(sandbox, openlp_exe):
-    """
-    :return: Whether everything went well.
-    """
-    for folder in ('portable/Data', 'portable/Other'):
-        (sandbox / folder).mkdir(parents=True)
-    (sandbox / 'portable' / 'Data' / 'OpenLP.ini').write_text(SETTINGS)
-    plugins = sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins'
-    shutil.copytree(REPO / 'stage-designer' / 'stagedesigner', plugins / 'stagedesigner',
-                    ignore=shutil.ignore_patterns('__pycache__'))
-    (plugins / 'driver').mkdir()
-    (plugins / 'driver' / 'driverplugin.py').write_text(DRIVER)
-    limit = TIME_LIMIT + int(float(os.environ.get('SESSION_WAIT') or 0))
-    env = dict(os.environ, SESSION_SANDBOX=str(sandbox), SESSION_TIME_LIMIT=str(limit), APPDATA=str(sandbox / 'home'),
-               LOCALAPPDATA=str(sandbox / 'home'))
-    openlp = subprocess.Popen([openlp_exe, '-p', '-P', str(sandbox / 'portable'), '-l', 'info'], env=env,
-                              cwd=sandbox)
-    try:
-        code = openlp.wait(limit)
-    except subprocess.TimeoutExpired:
-        subprocess.run(['taskkill', '/F', '/T', '/PID', str(openlp.pid)], capture_output=True)
-        print('Out of time: OpenLP is stuck here\n' + (sandbox / 'stack.log').read_text())
-        code = 'out of time'
-    if not (sandbox / 'said.json').exists():
-        raise SystemExit(f'OpenLP stopped with code {code}\n' + (sandbox / 'stack.log').read_text())
-    said = json.loads((sandbox / 'said.json').read_text())
-    steps = said['steps'] + [[code == 0, 'OpenLP closes normally', code],
-                             ['error' not in said, 'no errors', said.get('error')]]
-    for ok, what, found in steps:
-        print(f'ok    {what}' if ok else f'FAIL  {what}: {found}')
-    print(f'{sum(step[0] for step in steps)} of {len(steps)} checks passed')
-    return all(step[0] for step in steps)
-
-
-def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    sandbox = Path(tempfile.mkdtemp(prefix='openlp-session-'))
-    try:
-        ok = play(sandbox, sys.argv[1])
-    finally:
-        if os.environ.get('SESSION_SCREENSHOTS'):
-            for log in (*sandbox.rglob('openlp.log'), *sandbox.rglob('stack.log')):
-                shutil.copy(log, os.environ['SESSION_SCREENSHOTS'])
-        shutil.rmtree(sandbox, ignore_errors=True)
-    sys.exit(0 if ok else 1)
-
-
 if __name__ == '__main__':
-    main()
+    main(__doc__, REPO / 'stage-designer' / 'stagedesigner', SCENARIO)

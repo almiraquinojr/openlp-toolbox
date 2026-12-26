@@ -28,7 +28,6 @@ OpenLP shows web pages from its ``stages`` folder to browsers on the network. Th
 and has an editor for their code.
 """
 import logging
-import re
 
 from PyQt5 import QtCore
 
@@ -40,19 +39,16 @@ from openlp.core.lib.ui import create_action
 from openlp.core.state import State
 from openlp.core.version import get_version
 
+from .lib.common.icons import icon
+from .lib.common.version import is_supported
 from .lib.control import StageControl
 from .lib.controldialog import ControlDialog
-from .lib.icons import icon
 from .lib.managerdialog import ManagerDialog
 from .lib.store import StageStore
 
 log = logging.getLogger(__name__)
 
 __version__ = '0.1.0'
-
-# The 3.1.x releases this plugin was written for: 3.1.7 and later
-SUPPORTED_SERIES = (3, 1)
-FIRST_SUPPORTED_PATCH = 7
 
 # Settings.value() raises KeyError for unknown keys, and State reads the status while the plugin is constructed
 Settings.extend_default_settings({
@@ -62,19 +58,6 @@ Settings.extend_default_settings({
     'shortcuts/toolsStageDesigner': [],
     'shortcuts/toolsStageControl': [],
 })
-
-
-def is_supported(version):
-    """
-    Whether the plugin supports an OpenLP version.
-
-    :param version: The version, such as '3.1.7' or '3.1.8.dev2'.
-    """
-    match = re.match(r'(\d+)\.(\d+)\.(\d+)', version or '')
-    if not match:
-        return False
-    major, minor, patch = (int(number) for number in match.groups())
-    return (major, minor) == SUPPORTED_SERIES and patch >= FIRST_SUPPORTED_PATCH
 
 
 class CloseGuard(QtCore.QObject):

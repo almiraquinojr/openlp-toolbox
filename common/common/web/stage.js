@@ -146,6 +146,9 @@
             bibles = item.data && item.data.bibles;
             return bibles && bibles[0] ? bibles[0].version || '' : '';
         case 'footer': return trim(plain((item.footer || []).join('\n')));
+        // (What OpenLP keeps for the reports of songs: the title, the authors, the copyright and the number)
+        case 'authors': return this.kind === 'songs' && item.audit && item.audit[1] ? [].concat(item.audit[1]).join(', ') : '';
+        case 'copyright': return this.kind === 'songs' && item.audit ? trim(item.audit[2] || '') : '';
         case 'notes': return trim(plain(item.notes || ''));
         case 'slide_notes': return slide ? trim(slide.slide_notes || '') : '';
         case 'slide': return this.slideLines(this.index, {}).join('\n');
@@ -451,8 +454,11 @@
             result.flash = !!options.flash && !this.options.editing;
             break;
         case 'image':
-            return {kind: 'picture', source: options.file ? this.images + encodeURIComponent(options.file) : '',
-                fit: options.fit, empty: !options.file};
+            // (Those of a theme are given with it)
+            value = this.pictures ? this.pictures[options.file] || '' :
+                options.file ? this.images + encodeURIComponent(options.file) : '';
+            return {kind: 'picture', source: value,
+                fit: options.fit, empty: !value};
         case 'shape':
             return {kind: 'none', empty: false};
         }

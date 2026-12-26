@@ -27,10 +27,10 @@ import zipfile
 
 import pytest
 
-from stagedesigner.lib import design as designs
+from stagedesigner.lib.common import design as designs
 from stagedesigner.lib.control import DOWN, UP, StageControl
 from stagedesigner.lib.controldialog import as_time
-from stagedesigner.lib.history import History
+from stagedesigner.lib.common.history import History
 from stagedesigner.lib.layouts import get_layouts, lower_third, now_and_next
 from stagedesigner.lib.store import CONTROL, Stage, StageError, add_image, to_slug
 

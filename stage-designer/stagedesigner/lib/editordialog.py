@@ -21,25 +21,24 @@
 """
 The window to edit a stage on a canvas.
 """
-import copy
 import logging
 import tempfile
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
-from openlp.core.common.registry import Registry
 from openlp.core.lib.ui import critical_error_message_box
-from openlp.core.widgets.toolbar import OpenLPToolbar
 
+from .common.blockediting import BlockEditing
+from .common.blockpanel import BlockPanel
+from .common.design import LANDSCAPE, PORTRAIT, make_block, make_portrait
+from .common.designer import DesignerDialog
+from .common.icons import icon
+from .common.samples import LIVE, SONG, get_samples, get_state
 from .control import tell_saved
-from .design import LANDSCAPE, PORTRAIT, STYLE, copy_block, make_block, make_portrait
-from .history import History
-from .icons import icon
-from .panel import BlockPanel, StagePanel, tr
-from .samples import LIVE, SONG, get_samples, get_state
+from .panel import StagePanel, tr
 from .store import IMAGE_SUFFIXES, IMAGES, StageError, add_image
-from .webview import Canvas
+from .webview import StageCanvas
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +72,7 @@ def new_blocks():
     ]
 
 
-class EditorDialog(QtWidgets.QDialog):
+class EditorDialog(BlockEditing, DesignerDialog):
     """
     Edits a copy of the design, which is saved at the end.
     """
@@ -81,18 +80,11 @@ class EditorDialog(QtWidgets.QDialog):
         """
         :param Stage stage: The stage to edit.
         """
-        super().__init__(parent, QtCore.Qt.WindowType.WindowTitleHint | QtCore.Qt.WindowType.WindowSystemMenuHint |
-                         QtCore.Qt.WindowType.WindowMaximizeButtonHint | QtCore.Qt.WindowType.WindowCloseButtonHint)
+        super().__init__(parent, tr('Edit Stage View'), stage.read_design(), 'stage_designer/editor geometry')
         self.store = store
         self.stage = stage
-        self.settings = Registry().get('settings')
-        self.design = stage.read_design()
-        self.saved = copy.deepcopy(self.design)
-        self.history = History(self.design)
         self.shape = LANDSCAPE
         self.selected = ''
-        self.copied_block = None
-        self.copied_style = None
         self._is_filling = False
         # Pictures that are added are here until the stage is saved
         self._temporary = tempfile.TemporaryDirectory(prefix='stage-designer-', ignore_cleanup_errors=True)
@@ -102,10 +94,10 @@ class EditorDialog(QtWidgets.QDialog):
             if path.suffix.lower() in IMAGE_SUFFIXES:
                 (self.workspace / IMAGES / path.name).write_bytes(path.read_bytes())
         self._setup_ui()
-        self._setup_shortcuts()
+        self.add_block_shortcuts()
         self.sample_box.setCurrentIndex(max(0, self.sample_box.findData(SONG)))
         self._show_sample()
-        self._show_all()
+        self.show_all()
 
     # ---- User interface ----------------------------------------------------------------------------------------------
 
@@ -114,7 +106,6 @@ class EditorDialog(QtWidgets.QDialog):
         Create the toolbar, the list of blocks, the canvas and the settings.
         """
         self.setObjectName('stage_editor')
-        self.setWindowTitle(tr('Edit Stage View'))
         self.setWindowIcon(icon('stage'))
         layout = QtWidgets.QVBoxLayout(self)
         top = QtWidgets.QHBoxLayout()
@@ -167,7 +158,7 @@ class EditorDialog(QtWidgets.QDialog):
         stage_button.clicked.connect(lambda: self.select(''))
         box.addWidget(stage_button)
         self.splitter.addWidget(left)
-        self.canvas = Canvas(self, self.workspace)
+        self.canvas = StageCanvas(self, self.workspace)
         self.canvas.setMinimumWidth(320)
         self.canvas.bridge.was_selected.connect(self.select)
         self.canvas.bridge.was_placed.connect(self._on_placed)
@@ -177,84 +168,35 @@ class EditorDialog(QtWidgets.QDialog):
         self.panels.setMinimumWidth(310)
         self.stage_panel = StagePanel(lambda: self.design['colors'])
         self.stage_panel.edited.connect(self._on_stage_edited)
-        self.block_panel = BlockPanel(lambda: self.design['colors'])
-        self.block_panel.edited.connect(self._on_block_edited)
-        self.block_panel.style_copied.connect(self.copy_style)
-        self.block_panel.style_pasted.connect(self.paste_style)
+        self.block_panel = BlockPanel(lambda: self.design['colors'], font_note=tr(
+            'A screen that does not have this font uses another one.'))
+        self.connect_block_panel(self.block_panel)
         self.block_panel.image_wanted.connect(self.choose_image)
         self.block_panel.selector_copied.connect(self.copy_selector)
-        self.block_panel.placed.connect(self._on_aligned)
         self.panels.addWidget(self.stage_panel)
         self.panels.addWidget(self.block_panel)
         self.splitter.addWidget(self.panels)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setSizes([170, 800, 330])
         layout.addWidget(self.splitter, 1)
-        self.button_box = QtWidgets.QDialogButtonBox()
-        self.save_button = self.button_box.addButton(QtWidgets.QDialogButtonBox.StandardButton.Save)
-        self.apply_button = self.button_box.addButton(QtWidgets.QDialogButtonBox.StandardButton.Apply)
-        self.apply_button.setToolTip(tr('Save, show it on the screens, and go on.'))
-        self.button_box.addButton(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
-        self.button_box.accepted.connect(self._on_save)
-        self.button_box.rejected.connect(self.reject)
-        self.apply_button.clicked.connect(self.save)
-        for button in self.button_box.buttons():
-            button.setAutoDefault(False)
-        layout.addWidget(self.button_box)
-        available = self.screen().availableGeometry() if self.screen() else QtCore.QRect(0, 0, 1280, 800)
-        self.resize(min(1400, int(available.width() * .92)), min(860, int(available.height() * .9)))
-        geometry = self.settings.value('stage_designer/editor geometry')
-        if geometry:
-            self.restoreGeometry(geometry)
+        layout.addWidget(self.make_button_box(tr('Save, show it on the screens, and go on.')))
+        self.restore_size()
 
     def _make_toolbar(self):
         """
         Create the toolbar, with a button for each type of block.
         """
-        bar = self.toolbar = OpenLPToolbar(self)
-        bar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._add_tool('undo', tr('Undo'), self.undo, 'Ctrl+Z')
-        self._add_tool('redo', tr('Redo'), self.redo, 'Ctrl+Y')
-        bar.addSeparator()
+        bar = self.make_toolbar()
         for kind, name, make in new_blocks():
             action = bar.add_toolbar_action('add_' + kind, text=name, icon=icon(kind), tooltip=tr('Add:') + ' ' + name)
-            action.triggered.connect(lambda _, kind=kind, name=name, make=make: self.add_block(kind, make(name)))
+            action.triggered.connect(lambda _, name=name, make=make: self.add_block(make(name)))
         bar.addSeparator()
-        self._add_tool('duplicate', tr('Duplicate'), self.duplicate, 'Ctrl+D')
-        self._add_tool('delete', tr('Delete'), self.delete, 'Del')
-        self._add_tool('front', tr('Bring Forward'), lambda: self.move_layer(1), 'Ctrl+]')
-        self._add_tool('back', tr('Send Backward'), lambda: self.move_layer(-1), 'Ctrl+[')
-        bar.addSeparator()
-        snap = self._add_tool('snap',
-                              tr('Snap to the grid and to other blocks (hold Alt to turn it off for a moment).'),
-                              None, None)
-        snap.setCheckable(True)
-        snap.setChecked(True)
-        snap.toggled.connect(lambda on: self.canvas.set_snap(on))
+        self.add_tool('duplicate', tr('Duplicate'), self.duplicate, 'Ctrl+D')
+        self.add_tool('delete', tr('Delete'), self.delete, 'Del')
+        self.add_tool('front', tr('Bring Forward'), lambda: self.move_layer(1), 'Ctrl+]')
+        self.add_tool('back', tr('Send Backward'), lambda: self.move_layer(-1), 'Ctrl+[')
+        self.add_snap_tool(tr('Snap to the grid and to other blocks (hold Alt to turn it off for a moment).'))
         return bar
-
-    def _add_tool(self, name, tooltip, slot, shortcut):
-        """
-        A button with only an icon.
-        """
-        action = self.toolbar.add_toolbar_action(name, icon=icon(name), tooltip=tooltip)
-        if shortcut:
-            action.setToolTip(f'{tooltip} ({QtGui.QKeySequence(shortcut).toString(QtGui.QKeySequence.NativeText)})')
-            action.setShortcut(QtGui.QKeySequence(shortcut))
-            # Not only in the toolbar, as OpenLP has it. A text box still gets its own keys first
-            action.setShortcutContext(QtCore.Qt.ShortcutContext.WindowShortcut)
-        if slot:
-            action.triggered.connect(lambda: slot())
-        self.toolbar.widgetForAction(action).setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
-        return action
-
-    def _setup_shortcuts(self):
-        """
-        Add the keys that have no button.
-        """
-        for keys, slot in (('Ctrl+C', self.copy), ('Ctrl+V', self.paste), ('Ctrl+Shift+Z', self.redo),
-                           ('Ctrl+S', self.save)):
-            QtWidgets.QShortcut(QtGui.QKeySequence(keys), self, slot)
 
     # ---- The design --------------------------------------------------------------------------------------------------
 
@@ -270,39 +212,50 @@ class EditorDialog(QtWidgets.QDialog):
         """
         return self.layout_design['blocks']
 
-    def block(self, block_id=None):
+    @property
+    def screen_size(self):
         """
-        The block with an ID, or else the selected one. None if there is none.
+        The width and height that places are in.
         """
-        block_id = block_id or self.selected
-        return next((block for block in self.blocks if block['id'] == block_id), None)
+        return self.layout_design['width'], self.layout_design['height']
 
-    def _changed(self, what=None):
+    def load_block(self):
         """
-        Call this after each change of the design.
+        Show the settings of the selected block.
         """
-        self.history.add(self.design, what)
+        self.block_panel.load(self.block(), self.screen_size)
+
+    def after_delete(self):
+        """
+        Show that a block is gone.
+        """
+        self.selected = ''
+        self.changed()
+        self._fill_list()
+        self.select('')
+
+    @property
+    def design_name(self):
+        """
+        What the title of the window says.
+        """
+        return self.design['name']
+
+    def show_design(self):
+        """
+        Show the design on the canvas.
+        """
         self.canvas.set_design(self.design, self.shape)
-        self._update_actions()
 
-    def _update_actions(self):
+    def update_actions(self):
         """
-        Turn on what is possible now, and mark whether there are changes.
+        Turn on what is possible with the selected block.
         """
-        self.toolbar.actions['undo'].setEnabled(self.history.can_undo())
-        self.toolbar.actions['redo'].setEnabled(self.history.can_redo())
+        super().update_actions()
         for name in ('duplicate', 'delete', 'front', 'back'):
             self.toolbar.actions[name].setEnabled(bool(self.block()))
-        self.setWindowModified(self.is_changed())
-        self.setWindowTitle(f'{tr("Edit Stage View")} - {self.design["name"]}[*]')
 
-    def is_changed(self):
-        """
-        Whether there are changes that are not saved.
-        """
-        return self.design != self.saved
-
-    def _show_all(self):
+    def show_all(self):
         """
         Show the design after it was replaced by another one.
         """
@@ -311,10 +264,10 @@ class EditorDialog(QtWidgets.QDialog):
         self.shape_box.setCurrentIndex(self.shape_box.findData(self.shape))
         self.remove_shape_button.setVisible(self.shape == PORTRAIT)
         self.name_edit.setText(self.design['name'])
-        self.canvas.set_design(self.design, self.shape)
+        self.show_design()
         self._fill_list()
         self.select(self.selected if self.block() else '')
-        self._update_actions()
+        self.update_actions()
 
     def _fill_list(self):
         """
@@ -347,7 +300,7 @@ class EditorDialog(QtWidgets.QDialog):
         self._is_filling = False
         self.canvas.select(self.selected)
         self._show_panel()
-        self._update_actions()
+        self.update_actions()
 
     def _show_panel(self):
         """
@@ -355,7 +308,7 @@ class EditorDialog(QtWidgets.QDialog):
         """
         block = self.block() if self.selected else None
         if block:
-            self.block_panel.load(block, self.shape)
+            self.load_block()
         self.stage_panel.load(self.design)
         self.panels.setCurrentWidget(self.block_panel if block else self.stage_panel)
 
@@ -373,7 +326,7 @@ class EditorDialog(QtWidgets.QDialog):
         block = self.block(item.data(BLOCK_ROLE))
         if not self._is_filling and block:
             block['name'] = item.text()[:100]
-            self._changed()
+            self.changed()
 
     def _on_reordered(self):
         """
@@ -381,7 +334,7 @@ class EditorDialog(QtWidgets.QDialog):
         """
         order = [self.block_list.item(row).data(BLOCK_ROLE) for row in range(self.block_list.count())]
         self.blocks.sort(key=lambda block: -order.index(block['id']))
-        self._changed()
+        self.changed()
 
     def _on_opened(self, block_id):
         """
@@ -401,28 +354,16 @@ class EditorDialog(QtWidgets.QDialog):
         The stage got another name.
         """
         self.design['name'] = text
-        self._changed('name')
+        self.changed('name')
 
     def _on_stage_edited(self, name, value):
         """
         A setting of the whole stage was changed.
         """
         self.design[name] = value
-        self._changed(('stage', name))
+        self.changed(('stage', name))
         if name == 'colors':
             self._show_panel()
-
-    def _on_block_edited(self, part, name, value):
-        """
-        A setting of the selected block was changed.
-        """
-        block = self.block()
-        if not block:
-            return
-        (block[part] if part else block)[name] = value
-        self._changed((block['id'], part, name))
-        if (part, name) in (('style', 'gradient'), ('options', 'chords')):
-            self.block_panel.load(block, self.shape)
 
     def _on_placed(self, block_id, x, y, w, h):
         """
@@ -431,24 +372,10 @@ class EditorDialog(QtWidgets.QDialog):
         block = self.block(block_id)
         if block:
             block.update(x=x, y=y, w=max(4, w), h=max(2, h))
-            self._changed((block_id, 'place'))
-            self.block_panel.load(block, self.shape)
+            self.changed((block_id, 'place'))
+            self.load_block()
 
-    def _on_aligned(self, how):
-        """
-        Put the block in the middle, or make it as wide as the screen.
-        """
-        block, width, height = self.block(), self.layout_design['width'], self.layout_design['height']
-        if how == 'center_h':
-            block['x'] = (width - block['w']) // 2
-        elif how == 'center_v':
-            block['y'] = (height - block['h']) // 2
-        else:
-            block.update(x=0, w=width)
-        self._changed()
-        self.block_panel.load(block, self.shape)
-
-    def add_block(self, kind, block):
+    def add_block(self, block):
         """
         Add a block in front of the others.
         """
@@ -456,45 +383,12 @@ class EditorDialog(QtWidgets.QDialog):
             block = make_portrait({'width': 0, 'height': 0, 'blocks': [block]})['blocks'][0]
         self.blocks.append(block)
         self.selected = block['id']
-        self._changed()
+        self.changed()
         self._fill_list()
         self.select(block['id'])
         self.block_panel.setCurrentIndex(0)
-        if kind == 'image' and not block['options']['file']:
+        if block['type'] == 'image' and not block['options']['file']:
             self.choose_image()
-
-    def duplicate(self):
-        """
-        Add a copy of the selected block.
-        """
-        if self.block():
-            self.add_block('', copy_block(self.block()))
-
-    def copy(self):
-        """
-        Remember the selected block, to paste it.
-        """
-        self.copied_block = copy.deepcopy(self.block()) if self.block() else self.copied_block
-
-    def paste(self):
-        """
-        Add the block that was copied, each time a bit further.
-        """
-        if self.copied_block:
-            self.copied_block = copy_block(self.copied_block)
-            self.add_block('', copy.deepcopy(self.copied_block))
-
-    def delete(self):
-        """
-        Remove the selected block.
-        """
-        block = self.block()
-        if block:
-            self.blocks.remove(block)
-            self.selected = ''
-            self._changed()
-            self._fill_list()
-            self.select('')
 
     def move_layer(self, by):
         """
@@ -504,25 +398,8 @@ class EditorDialog(QtWidgets.QDialog):
         if block:
             index = self.blocks.index(block)
             self.blocks.insert(max(0, index + by), self.blocks.pop(index))
-            self._changed()
+            self.changed()
             self._fill_list()
-
-    def copy_style(self):
-        """
-        Remember the style of the selected block.
-        """
-        if self.block():
-            self.copied_style = copy.deepcopy(self.block()['style'])
-
-    def paste_style(self):
-        """
-        Give the selected block the style that was copied.
-        """
-        block = self.block()
-        if block and self.copied_style:
-            block['style'] = {name: self.copied_style[name] for name in STYLE}
-            self._changed()
-            self.block_panel.load(block, self.shape)
 
     def copy_selector(self):
         """
@@ -555,27 +432,7 @@ class EditorDialog(QtWidgets.QDialog):
         except (OSError, StageError) as error:
             critical_error_message_box(message=tr('The picture could not be added.') + '\n\n' + str(error), parent=self)
             return
-        self._changed()
-
-    def undo(self):
-        """
-        Take back the last change.
-        """
-        self._step(-1)
-
-    def redo(self):
-        """
-        Do again what was taken back.
-        """
-        self._step(1)
-
-    def _step(self, by):
-        """
-        Go back (-1) or forward (1) in the changes, if there are any.
-        """
-        if self.history.can_undo() if by < 0 else self.history.can_redo():
-            self.design = self.history.step(by)
-            self._show_all()
+        self.changed()
 
     # ---- The layout for tall screens ---------------------------------------------------------------------------------
 
@@ -595,7 +452,7 @@ class EditorDialog(QtWidgets.QDialog):
             self.add_portrait()
             return
         self.shape = shape
-        self._show_all()
+        self.show_all()
 
     def add_portrait(self):
         """
@@ -603,8 +460,8 @@ class EditorDialog(QtWidgets.QDialog):
         """
         self.design[PORTRAIT] = make_portrait(self.design[LANDSCAPE])
         self.shape = PORTRAIT
-        self._changed()
-        self._show_all()
+        self.changed()
+        self.show_all()
 
     def _remove_portrait(self):
         """
@@ -612,8 +469,8 @@ class EditorDialog(QtWidgets.QDialog):
         """
         self.design[PORTRAIT] = None
         self.shape = LANDSCAPE
-        self._changed()
-        self._show_all()
+        self.changed()
+        self.show_all()
 
     # ---- The preview -------------------------------------------------------------------------------------------------
 
@@ -648,42 +505,13 @@ class EditorDialog(QtWidgets.QDialog):
             log.exception('Could not save the stage')
             critical_error_message_box(message=tr('The stage could not be saved.') + '\n\n' + str(error), parent=self)
             return False
-        self.saved = copy.deepcopy(self.design)
-        self._update_actions()
+        self.mark_saved()
         tell_saved(self.stage.slug)
         return True
 
-    def _on_save(self):
-        """
-        Save, and close when that worked.
-        """
-        if self.save():
-            self.accept()
-
-    def reject(self):
-        """
-        Ask what to do with changes before closing.
-        """
-        if self.is_changed():
-            buttons = QtWidgets.QMessageBox.StandardButton
-            answer = QtWidgets.QMessageBox.question(self, tr('Edit Stage View'), tr('Save the changes?'),
-                                                    buttons.Save | buttons.Discard | buttons.Cancel)
-            if answer == buttons.Cancel or (answer == buttons.Save and not self.save()):
-                return
-        super().reject()
-
-    def closeEvent(self, event):
-        """
-        Close as with the Cancel button, unless the user wants to stay.
-        """
-        # (QDialog closes when reject() leaves it open, unless the event is ignored)
-        self.reject()
-        event.setAccepted(not self.isVisible())
-
     def done(self, result):
         """
-        Remember the size of the window, and remove the copies of the pictures.
+        Remove the copies of the pictures.
         """
-        self.settings.setValue('stage_designer/editor geometry', self.saveGeometry())
         super().done(result)
         self._temporary.cleanup()

@@ -39,6 +39,9 @@ import time
 import traceback
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'installer'))
+from bundle import copy_plugin  # noqa: E402
+
 PROJECT = Path(__file__).resolve().parents[1]
 REPO = PROJECT.parent
 TIME_LIMIT = 85
@@ -85,9 +88,8 @@ def start():
         (sandbox / 'portable' / 'Data').mkdir(parents=True)
         (sandbox / 'portable' / 'Other').mkdir()
         (sandbox / 'portable' / 'Data' / 'OpenLP.ini').write_text(SETTINGS)
-        shutil.copytree(PROJECT / 'interactiveeditor',
-                        sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / 'interactiveeditor',
-                        ignore=shutil.ignore_patterns('__pycache__'))
+        copy_plugin(PROJECT / 'interactiveeditor',
+                    sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / 'interactiveeditor')
         env = dict(os.environ, SESSION_SANDBOX=str(sandbox), APPDATA=str(sandbox / 'home'),
                    LOCALAPPDATA=str(sandbox / 'home'), PYTHONPATH=str(openlp_src), PYTHONUNBUFFERED='1')
         code = subprocess.run([sys.executable, '-W', 'ignore', __file__], env=env, timeout=TIME_LIMIT + 15).returncode

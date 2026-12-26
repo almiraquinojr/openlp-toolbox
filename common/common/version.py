@@ -19,27 +19,23 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-How the switches of the interactive editor look: buttons next to each other, with the chosen one highlighted.
+The versions of OpenLP that the plugins support.
 """
+import re
 
-STYLE = 'QToolButton {{ border: 1px solid {border}; padding: 0 10px; }}' \
-    'QToolButton:hover {{ background-color: {hover}; }}' \
-    'QToolButton:checked {{ background-color: palette(highlight); color: palette(highlighted-text); }}'
+# The 3.1.x releases the plugins were written for: 3.1.7 and later
+SUPPORTED_SERIES = (3, 1)
+FIRST_SUPPORTED_PATCH = 7
 
 
-def _blend(palette, amount):
+def is_supported(version):
     """
-    The window colour moved towards the text colour, which shows on both light and dark palettes.
+    Whether the plugins support an OpenLP version.
 
-    :param float amount: 0 for the window colour, 1 for the text colour
+    :param version: The version, such as '3.1.7' or '3.1.8.dev2'.
     """
-    window, text = palette.color(palette.Window), palette.color(palette.WindowText)
-    return '#' + ''.join('{:02x}'.format(round(w + (t - w) * amount))
-                         for w, t in zip(window.getRgb()[:3], text.getRgb()[:3]))
-
-
-def switch_style(palette):
-    """
-    The style sheet for the widget that has the buttons (QToolButton) of a switch.
-    """
-    return STYLE.format(border=_blend(palette, .35), hover=_blend(palette, .12))
+    match = re.match(r'(\d+)\.(\d+)\.(\d+)', version or '')
+    if not match:
+        return False
+    major, minor, patch = (int(number) for number in match.groups())
+    return (major, minor) == SUPPORTED_SERIES and patch >= FIRST_SUPPORTED_PATCH

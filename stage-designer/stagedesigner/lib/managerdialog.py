@@ -32,11 +32,12 @@ from openlp.core.widgets.toolbar import OpenLPToolbar
 
 from .address import get_addresses, get_url, make_qr_code
 from .codedialog import CodeDialog
+from .common.designer import NewDialog
 from .editordialog import EditorDialog
-from .icons import icon
+from .common.icons import icon
 from .layouts import get_layouts
 from .panel import tr
-from .samples import LIVE, SONG, get_samples, get_state
+from .common.samples import LIVE, SONG, get_samples, get_state
 from .store import StageError, write_page
 from .webview import Photographer, PreviewView
 
@@ -47,7 +48,7 @@ FILE_SUFFIX = '.olpstage'
 RELOAD_DELAY = 500
 
 
-class NewStageDialog(QtWidgets.QDialog):
+class NewStageDialog(NewDialog):
     """
     Asks for the name of a new stage, and the layout to start from.
     """
@@ -57,66 +58,17 @@ class NewStageDialog(QtWidgets.QDialog):
 
         :param parent: The window with all stages.
         """
-        super().__init__(parent, QtCore.Qt.WindowType.WindowTitleHint | QtCore.Qt.WindowType.WindowCloseButtonHint)
-        self.setWindowTitle(tr('New Stage View'))
-        self.setWindowIcon(icon('new'))
-        self.resize(790, 500)
-        layout = QtWidgets.QVBoxLayout(self)
-        form = QtWidgets.QFormLayout()
-        self.name_edit = QtWidgets.QLineEdit()
-        self.name_edit.setMaxLength(100)
-        self.name_edit.setPlaceholderText(tr('Such as Band monitor'))
-        self.name_edit.textChanged.connect(self._update)
-        form.addRow(tr('Name:'), self.name_edit)
-        layout.addLayout(form)
-        layout.addWidget(QtWidgets.QLabel(tr('Start from:')))
-        self.list = QtWidgets.QListWidget()
-        self.list.setViewMode(QtWidgets.QListView.ViewMode.IconMode)
-        self.list.setMovement(QtWidgets.QListView.Movement.Static)
-        self.list.setResizeMode(QtWidgets.QListView.ResizeMode.Adjust)
-        self.list.setIconSize(QtCore.QSize(224, 126))
-        self.list.setSpacing(8)
-        self.list.itemDoubleClicked.connect(lambda: self.name_edit.text().strip() and self.accept())
-        layout.addWidget(self.list, 1)
-        self.button_box = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok |
-                                                     QtWidgets.QDialogButtonBox.StandardButton.Cancel)
-        self.button_box.accepted.connect(self.accept)
-        self.button_box.rejected.connect(self.reject)
-        layout.addWidget(self.button_box)
+        super().__init__(parent, tr('New Stage View'), tr('Such as Band monitor'))
         self._temporary = tempfile.TemporaryDirectory(prefix='stage-layouts-', ignore_cleanup_errors=True)
         self.designs = []
         self.photographer = Photographer(self)
-        self.photographer.taken.connect(self._on_taken)
-        empty = QtGui.QPixmap(224, 126)
-        empty.fill(QtGui.QColor('black'))
+        self.photographer.taken.connect(lambda index, pixmap, sample: self.show_picture(index, pixmap))
         for index, (name, make) in enumerate(get_layouts()):
             self.designs.append(make())
-            self.list.addItem(QtWidgets.QListWidgetItem(QtGui.QIcon(empty), name))
+            self.add_choice(name)
             folder = Path(self._temporary.name) / str(index)
             write_page(folder, self.designs[-1])
             self.photographer.add(index, folder / 'stage.html')
-        self.list.setCurrentRow(0)
-        self._update()
-
-    def _on_taken(self, index, pixmap, sample):
-        """
-        Show the picture of a layout.
-        """
-        self.list.item(index).setIcon(QtGui.QIcon(pixmap))
-
-    def _update(self):
-        """
-        A stage needs a name.
-        """
-        self.button_box.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setEnabled(
-            bool(self.name_edit.text().strip()))
-
-    @property
-    def name(self):
-        """
-        The name that was entered.
-        """
-        return self.name_edit.text().strip()
 
     @property
     def design(self):
