@@ -21,10 +21,11 @@
 """
 SongSync community plugin.
 
-OpenLP 3.1+ loads it from ``<data folder>/contrib/plugins/songsync/``, so it works with an official build
+OpenLP 3.1.x loads it from ``<data folder>/contrib/plugins/songsync/``, so it works with an official build
 without rebuilding OpenLP. It uses relative imports so the folder can live anywhere the loader finds it.
 """
 import logging
+import re
 import socket
 from dataclasses import dataclass
 from datetime import datetime
@@ -41,6 +42,7 @@ from openlp.core.lib.plugin import Plugin, PluginStatus, StringContent
 from openlp.core.lib.ui import create_action, critical_error_message_box
 from openlp.core.ui.icons import UiIcons
 from openlp.core.ui.style import is_ui_theme_dark
+from openlp.core.version import get_version
 
 from .lib.db import SongLink, init_schema
 from .lib.conflictdialog import ConflictDialog
@@ -54,6 +56,10 @@ from .lib.sync import CHECK_TIMEOUT, Change, Stage, SyncClient, SyncEngine, Sync
 log = logging.getLogger(__name__)
 
 __version__ = '0.5.0'
+
+# The 3.1.x releases this plugin is for: 3.1.7 and later
+SUPPORTED_SERIES = (3, 1)
+FIRST_SUPPORTED_PATCH = 7
 
 # Settings.value() raises KeyError for unknown keys, and State calls set_status() (which reads
 # 'songsync/status') while the plugin is being constructed, so the defaults must exist before then.
@@ -80,6 +86,19 @@ __default_settings__ = {
     'songsync/db database': '',
 }
 Settings.extend_default_settings(__default_settings__)
+
+
+def is_supported(version):
+    """
+    Whether the plugin supports an OpenLP version.
+
+    :param version: The version, such as '3.1.7' or '3.1.8.dev2'.
+    """
+    match = re.match(r'(\d+)\.(\d+)\.(\d+)', version or '')
+    if not match:
+        return False
+    major, minor, patch = (int(number) for number in match.groups())
+    return (major, minor) == SUPPORTED_SERIES and patch >= FIRST_SUPPORTED_PATCH
 
 
 @dataclass
@@ -173,9 +192,9 @@ class SongSyncPlugin(Plugin):
 
     def check_pre_conditions(self):
         """
-        The plugin can run when its link database opened.
+        The plugin can run on a supported OpenLP, when its link database opened.
         """
-        return self.manager.session is not None
+        return is_supported(get_version()['version']) and self.manager.session is not None
 
     def add_tools_menu_item(self, tools_menu):
         """

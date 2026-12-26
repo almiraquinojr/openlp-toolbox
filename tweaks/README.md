@@ -1,4 +1,4 @@
-# Tweaks – community plugin for OpenLP 3.1.x
+# Tweaks – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Small corrections of OpenLP, each of which you can turn on or off.
 

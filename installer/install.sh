@@ -23,7 +23,7 @@ readonly BUILD_DATE
 
 usage() {
     cat <<USAGE
-OpenLP Toolbox ($BUILD_DATE) - installs, updates and removes plugins for OpenLP 3.1.x
+OpenLP Toolbox ($BUILD_DATE) - installs, updates and removes plugins for OpenLP 3.1.7 or a later 3.1.x
 
 Usage: bash install.sh [options]
 

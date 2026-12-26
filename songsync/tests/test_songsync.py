@@ -43,7 +43,7 @@ from songsync.lib.sync import (CHANGES_ENDPOINT, CHECK_TIMEOUT, HEALTH_ENDPOINT,
                                song_to_payload)
 from songsync.lib.settingstab import (STATUS_CHECKING, STATUS_ICONS, STATUS_NOT_SET, STATUS_OFFLINE, STATUS_ONLINE,
                                       STATUS_TOKEN_REJECTED, SongSyncTab)
-from songsync.songsyncplugin import PendingChanges, SongSyncPlugin, instance_name
+from songsync.songsyncplugin import PendingChanges, SongSyncPlugin, instance_name, is_supported
 
 OPENLYRICS_PATH = Path(__file__).parent / 'resources' / 'openlyrics'
 
@@ -189,6 +189,19 @@ def test_plugin_init(MockedDBManager, settings, state):
     assert plugin.status == PluginStatus.Active
     assert not plugin.icon_path.isNull() and plugin.icon is plugin.icon_path
     assert settings.value('songsync/cursor') == 0
+
+
+@pytest.mark.parametrize('version, supported', [
+    ('3.1.7', True), ('3.1.8.dev2', True), ('3.1.12', True), ('3.1.0', False), ('3.1.6', False), ('3.2.0', False),
+    (None, False)])
+def test_supported_versions(version, supported):
+    assert is_supported(version) is supported
+
+
+@patch('songsync.songsyncplugin.DBManager')
+def test_other_versions_disable_the_plugin(MockedDBManager, settings, state):
+    with patch('songsync.songsyncplugin.get_version', return_value={'version': '3.1.6'}):
+        assert SongSyncPlugin().status == PluginStatus.Disabled
 
 
 @patch('songsync.songsyncplugin.DBManager')
