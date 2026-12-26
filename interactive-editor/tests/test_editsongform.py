@@ -460,7 +460,8 @@ def test_text_size(form, settings, qtbot):
     assert settings.value('interactive_editor/text size') == 175
 
     # WHEN: It is made smaller and larger with the keys
-    qtbot.waitUntil(form.isActiveWindow)
+    # (Shortcuts only work in the active window, and Windows does not always let a test have that)
+    QtWidgets.QApplication.setActiveWindow(form)
     text_edit.setFocus()
     qtbot.keyClick(text_edit, QtCore.Qt.Key_Minus, QtCore.Qt.ControlModifier)
     assert text_edit.font().pointSizeF() == start
