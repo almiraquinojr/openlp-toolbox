@@ -31,9 +31,9 @@ from openlp.core.common.registry import Registry
 from openlp.plugins.songs.lib.db import Song
 
 from .browserkeys import COPY_LINK, COPY_PAGE, BrowserTab, copy_in_browser
-from .cclinumbers import (ALL_SONGS, WEBSITE, WITHOUT_NUMBER, WITHOUT_NUMBER_OR_COPYRIGHT, author_names, has_authors,
-                          has_other_authors, is_same_title, other_song_with_number, read_link, read_page,
-                          save_authors, save_details, search_url, songs_to_check)
+from .cclinumbers import ALL_SONGS, WEBSITE, WITHOUT_NUMBER, WITHOUT_NUMBER_OR_COPYRIGHT, author_names, has_authors, \
+    has_other_authors, is_same_title, other_song_with_number, read_link, read_page, save_authors, save_details, \
+    search_url, songs_to_check
 from .lyricswindow import LyricsWindow, lyrics_html
 
 log = logging.getLogger(__name__)
@@ -92,10 +92,10 @@ class CcliNumbersDialog(QtWidgets.QDialog):
         steps.setWordWrap(True)
         layout.addWidget(steps)
         self.filter_combo_box = QtWidgets.QComboBox(self)
-        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'Songs without a CCLI number'), WITHOUT_NUMBER)
-        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'Songs without a CCLI number or copyright'),
+        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'Songs Without a CCLI Number'), WITHOUT_NUMBER)
+        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'Songs Without a CCLI Number or Copyright'),
                                       WITHOUT_NUMBER_OR_COPYRIGHT)
-        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'All songs'), ALL_SONGS)
+        self.filter_combo_box.addItem(translate('SongSelectPlugin', 'All Songs'), ALL_SONGS)
         self.filter_combo_box.currentIndexChanged.connect(self.load_songs)
         layout.addWidget(self.filter_combo_box, 0, QtCore.Qt.AlignLeft)
         self.song_list = QtWidgets.QTreeWidget(self)

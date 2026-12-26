@@ -94,10 +94,11 @@ class LyricsWindow(QtWidgets.QWidget):
         copy_buttons.addStretch(1)
         self.copy_page_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Copy Page'), self)
         self.copy_page_button.setToolTip(translate(
-            'SongSelectPlugin', "Use the number, copyright and authors on the song's page that is open in the browser"))
+            'SongSelectPlugin', "Use the number, copyright and authors on the song's page that is open in the "
+            'browser.'))
         self.copy_link_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Copy Link'), self)
         self.copy_link_button.setToolTip(translate(
-            'SongSelectPlugin', "Use only the number of the song's page that is open in the browser"))
+            'SongSelectPlugin', "Use only the number of the song's page that is open in the browser."))
         for button in (self.copy_page_button, self.copy_link_button):
             button.setVisible(IS_SUPPORTED)
             copy_buttons.addWidget(button)
@@ -114,7 +115,7 @@ class LyricsWindow(QtWidgets.QWidget):
         self.keep_authors_button.hide()
         buttons.addWidget(self.keep_authors_button)
         self.title_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Title Only'), self)
-        self.title_button.setToolTip(translate('SongSelectPlugin', 'Search again without the authors'))
+        self.title_button.setToolTip(translate('SongSelectPlugin', 'Search again without the authors.'))
         buttons.addWidget(self.title_button)
         self.skip_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Skip Song'), self)
         buttons.addWidget(self.skip_button)

@@ -192,7 +192,8 @@ def _baseline_correction(document):
     How much lower the text has to be drawn than Qt does. A display page puts half of the space between lines above a
     line and half below it, and Qt puts all of it above.
     """
-    document.size()   # This makes the lines
+    # This makes the lines
+    document.size()
     block = document.firstBlock()
     line = block.layout().lineAt(0)
     if not line.isValid():
@@ -748,8 +749,8 @@ class SlideGrid(QtWidgets.QWidget):
         switch_layout.setSpacing(0)
         self.view_buttons = {}
         view_group = QtWidgets.QButtonGroup(self.view_switch)
-        for view, text in ((ALL_SLIDES, translate('InteractiveEditorPlugin', 'All slides')),
-                           (CURRENT_SLIDE, translate('InteractiveEditorPlugin', 'Current slide'))):
+        for view, text in ((ALL_SLIDES, translate('InteractiveEditorPlugin', 'All Slides')),
+                           (CURRENT_SLIDE, translate('InteractiveEditorPlugin', 'Current Slide'))):
             button = self.view_buttons[view] = QtWidgets.QToolButton(self.view_switch)
             button.setText(text)
             button.setCheckable(True)
@@ -814,7 +815,7 @@ class SlideGrid(QtWidgets.QWidget):
             self.overflow_label.setText(translate('InteractiveEditorPlugin', 'Slides {numbers} overflow').format(
                 numbers=_slide_numbers_text(overflowing)))
         self.overflow_label.setToolTip(
-            translate('InteractiveEditorPlugin', 'Too long for one slide, will be split automatically'))
+            translate('InteractiveEditorPlugin', 'Too long for one slide, will be split automatically.'))
         self.select_slide(current if 0 <= current < len(slides) else 0)
 
     def select_slide(self, row):
@@ -1145,8 +1146,8 @@ class BackgroundTray(QtWidgets.QWidget):
         self.page_switch.setVisible(not is_collapsed)
         self.collapse_button.setArrowType(QtCore.Qt.ArrowType.RightArrow if is_collapsed else
                                           QtCore.Qt.ArrowType.DownArrow)
-        self.collapse_button.setToolTip(translate('InteractiveEditorPlugin', 'Show the backgrounds') if is_collapsed
-                                        else translate('InteractiveEditorPlugin', 'Hide the backgrounds'))
+        self.collapse_button.setToolTip(translate('InteractiveEditorPlugin', 'Show the backgrounds.') if is_collapsed
+                                        else translate('InteractiveEditorPlugin', 'Hide the backgrounds.'))
         self._fill_library()
 
     def _show_page(self, page):

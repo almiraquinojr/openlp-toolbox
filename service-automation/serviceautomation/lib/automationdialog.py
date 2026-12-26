@@ -65,7 +65,7 @@ class AutomationDialog(QtWidgets.QDialog):
         self.add_start()
         # Empty when OpenLP is not told when the item ends
         self.buttons = {}
-        self.end_group = QtWidgets.QGroupBox(translate('ServiceAutomationPlugin', 'When it ends'), self)
+        self.end_group = QtWidgets.QGroupBox(translate('ServiceAutomationPlugin', 'When It Ends'), self)
         self.main_layout.addWidget(self.end_group)
         if actions_for(self.item):
             self.add_end(items, default_seconds)
@@ -127,7 +127,7 @@ class AutomationDialog(QtWidgets.QDialog):
         if not is_new and ending.action == Action.Item and chosen_index is None:
             # Not another item instead, which would be kept when the user only came to change the start
             chosen_index = self.item_combo_box.count()
-            self.item_combo_box.addItem(translate('ServiceAutomationPlugin', 'an item that was removed'), None)
+            self.item_combo_box.addItem(translate('ServiceAutomationPlugin', 'Removed Item'), None)
         self.item_combo_box.setCurrentIndex(chosen_index or 0)
         for action in actions_for(self.item):
             button = QtWidgets.QRadioButton(action_text(action), self)

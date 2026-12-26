@@ -59,10 +59,12 @@ FIRST_SUPPORTED_PATCH = 7
 Settings.extend_default_settings({
     # Active from the start: it replaces something that does not work
     'songselect/status': PluginStatus.Active,
-    'songselect/download folder': '',    # Empty: the user's Downloads folder
+    # Empty: the user's Downloads folder
+    'songselect/download folder': '',
     'songselect/search next song': True,
     'songselect/show lyrics': True,
-    'songselect/lyrics window': QtCore.QByteArray(),    # Its place and size
+    # Its place and size
+    'songselect/lyrics window': QtCore.QByteArray(),
 })
 
 

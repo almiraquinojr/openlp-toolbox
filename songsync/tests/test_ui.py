@@ -38,8 +38,8 @@ from songsync.lib.reportdialog import SyncReportDialog, format_time
 from songsync.lib.restoredialog import RestoreDialog
 from songsync.lib.reviewdialog import ReviewDialog
 from songsync.lib.songdiff import ADDED, CHANGED, REMOVED, SAME, compare_songs, parse_song, verse_label
-from songsync.lib.sync import (Change, Choice, Conflict, Decision, LocalChange, LogEntry, Stage, SyncError,
-                               SyncReport)
+from songsync.lib.sync import Change, Choice, Conflict, Decision, LocalChange, LogEntry, Stage, SyncError, \
+    SyncReport
 
 
 def song_xml(title='Amazing Grace', verses=(('v1', 'Line one<br/>Line two'),), order='', authors=('John Newton',)):

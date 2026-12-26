@@ -34,8 +34,8 @@ from openlp.plugins.songs.lib.db import Author, Song, init_schema
 from songselect import songselectplugin  # noqa: F401 - it has the default settings
 from songselect.lib import browserkeys, cclinumbersdialog, lyricswindow
 from songselect.lib.browserkeys import COPY_LINK, COPY_PAGE
-from songselect.lib.cclinumbers import (ALL_SONGS, WITHOUT_NUMBER_OR_COPYRIGHT, author_names, has_other_authors,
-                                        is_same_title, read_link, read_page, save_authors, search_url, songs_to_check)
+from songselect.lib.cclinumbers import ALL_SONGS, WITHOUT_NUMBER_OR_COPYRIGHT, author_names, has_other_authors, \
+    is_same_title, read_link, read_page, save_authors, search_url, songs_to_check
 from songselect.lib.cclinumbersdialog import CcliNumbersDialog
 from songselect.lib.lyricswindow import lyrics_html
 

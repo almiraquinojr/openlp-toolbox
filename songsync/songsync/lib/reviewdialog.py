@@ -90,7 +90,7 @@ class DecisionButtons(QtWidgets.QWidget):
             button.setIconSize(QtCore.QSize(20, 20))
             text = describe_decision(decision, kind)
             button.setText(text)
-            button.setToolTip(text)
+            button.setToolTip(f'{text}.')
             button.setAccessibleName(text)
             red, green, blue, _alpha = QtGui.QColor(color).getRgb()
             button.setStyleSheet(
@@ -214,7 +214,7 @@ class ReviewDialog(QtWidgets.QDialog):
                 discard = buttons.buttons[Decision.DISCARD]
                 discard.setEnabled(False)
                 discard.setToolTip(translate('SongSyncPlugin.ReviewDialog',
-                                             'The server no longer has this song to go back to'))
+                                             'The server no longer has this song to go back to.'))
             buttons.chosen.connect(lambda decision, uuid=change.uuid: self.decide(uuid, decision))
             self.song_tree.setItemWidget(item, 3, buttons)
             item.setSizeHint(3, buttons.sizeHint())

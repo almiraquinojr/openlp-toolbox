@@ -23,16 +23,16 @@ The settings tab for the SongSync community plugin.
 """
 import html
 import socket
-import threading
 
 import qtawesome as qta
 from PyQt5 import QtCore, QtWidgets
 
 from openlp.core.common.i18n import translate
 from openlp.core.lib.settingstab import SettingsTab
+from openlp.core.threading import ThreadWorker, run_thread
 
-from .sync import (CHECK_TIMEOUT, SERVER_ONLINE, SERVER_TOKEN_REJECTED, SyncClient, SyncError,
-                   is_unencrypted_internet_url)
+from .sync import CHECK_TIMEOUT, SERVER_ONLINE, SERVER_TOKEN_REJECTED, SyncClient, SyncError, \
+    is_unencrypted_internet_url
 
 # The server status shown next to the server settings.
 STATUS_NOT_SET, STATUS_CHECKING, STATUS_ONLINE, STATUS_TOKEN_REJECTED, STATUS_OFFLINE = \
@@ -49,14 +49,42 @@ STATUS_ICON_SIZE = 16
 EDIT_DELAY_MS = 800
 
 
+class CheckWorker(ThreadWorker):
+    """
+    Checks the server on a thread of its own.
+    """
+    # The check's number, the status and its details
+    checked = QtCore.pyqtSignal(int, str, str)
+
+    def __init__(self, number, client):
+        """
+        :param int number: The number of the check, to tell its answer from those of others.
+        :param SyncClient client: The client for the server to check.
+        """
+        super().__init__(None)
+        self.number = number
+        self.client = client
+
+    def start(self):
+        """
+        Check the server, and emit what was found.
+        """
+        try:
+            status, details = self.client.check_status(), ''
+        except SyncError as error:
+            status, details = STATUS_OFFLINE, str(error)
+        except Exception as error:
+            self.log_exception('Checking the SongSync server failed')
+            status, details = STATUS_OFFLINE, str(error)
+        self.checked.emit(self.number, status, details)
+        self.quit.emit()
+
+
 class SongSyncTab(SettingsTab):
     """
     Lets the user set this computer's name, the sync server URL and the API token, and turn the checks when OpenLP
     starts and closes on or off, and shows whether the server is up and accepts the token.
     """
-    # Emitted from the check's thread: (check number, status, details).
-    status_checked = QtCore.pyqtSignal(int, str, str)
-
     def setup_ui(self):
         self.setObjectName('SongSyncTab')
         super(SongSyncTab, self).setup_ui()
@@ -127,7 +155,6 @@ class SongSyncTab(SettingsTab):
         self.server_url_edit.textChanged.connect(self.update_unencrypted_warning)
         self.api_token_edit.textEdited.connect(self.check_timer.start)
         self.check_button.clicked.connect(self.check_server)
-        self.status_checked.connect(self.on_status_checked)
 
     def retranslate_ui(self):
         self.server_group_box.setTitle(translate('SongSyncPlugin.SongSyncTab', 'Sync Server'))
@@ -183,14 +210,10 @@ class SongSyncTab(SettingsTab):
         self.show_status(STATUS_CHECKING)
         from ..songsyncplugin import __version__
         client = SyncClient(server_url, self.api_token_edit.text(), __version__, timeout=CHECK_TIMEOUT)
-        threading.Thread(target=self._run_check, args=(self._check_number, client), daemon=True).start()
-
-    def _run_check(self, number, client):
-        try:
-            status, details = client.check_status(), ''
-        except SyncError as error:
-            status, details = STATUS_OFFLINE, str(error)
-        self.status_checked.emit(number, status, details)
+        worker = CheckWorker(self._check_number, client)
+        worker.checked.connect(self.on_status_checked)
+        # An older check can still be running, and OpenLP refuses a second thread with the same name
+        run_thread(worker, f'songsync-check-{self._check_number}')
 
     def on_status_checked(self, number, status, details):
         if number == self._check_number:

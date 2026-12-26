@@ -27,6 +27,7 @@ How the text is divided into slides differs. Subclasses of :class:`SlideTextEdit
 import logging
 import re
 from collections import namedtuple
+from functools import partial
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
@@ -626,13 +627,19 @@ class SlideEditorWidget(QtWidgets.QWidget):
             self._is_paging = False
         self._update_preview()
 
+    def _paginate(self, renderer, text):
+        """
+        Split a text into the slides that OpenLP makes of it.
+        """
+        return renderer.format_slide(self.as_shown(text), None)
+
     def _refresh_slides(self):
         paginate = None
         renderer = Registry().get('renderer')
         if renderer and self._current_theme_data:
             try:
                 renderer.set_theme(self._current_theme_data)
-                paginate = lambda text: renderer.format_slide(self.as_shown(text), None)  # noqa: E731
+                paginate = partial(self._paginate, renderer)
             except Exception:
                 log.exception('Could not prepare the Renderer for paging the slides')
         try:
@@ -873,14 +880,14 @@ class SlideEditorWidget(QtWidgets.QWidget):
         slide = self._slides[row]
         selected = self.background_tray.selected()
         if selected:
-            scopes = [(ONLY, translate('InteractiveEditorPlugin', 'This slide only')),
-                      (AFTER, translate('InteractiveEditorPlugin', 'This slide and those after')),
-                      (BEFORE, translate('InteractiveEditorPlugin', 'This slide and those before'))]
+            scopes = [(ONLY, translate('InteractiveEditorPlugin', 'This Slide Only')),
+                      (AFTER, translate('InteractiveEditorPlugin', 'This Slide and Those After')),
+                      (BEFORE, translate('InteractiveEditorPlugin', 'This Slide and Those Before'))]
             if self.has_sections:
                 scopes.append((SECTION, translate('InteractiveEditorPlugin', 'All of {section}').format(
                     section=self._section_name(slide.label))))
-            scopes.append((ALL, translate('InteractiveEditorPlugin', 'All slides')))
-            menu.addSection(translate('InteractiveEditorPlugin', 'Use "{background}" for').format(
+            scopes.append((ALL, translate('InteractiveEditorPlugin', 'All Slides')))
+            menu.addSection(translate('InteractiveEditorPlugin', 'Use "{background}" For').format(
                 background=background_name(selected).replace('&', '&&')))
             for scope, text in scopes:
                 menu.addAction(text, lambda scope=scope: self.set_slide_background(row, scope, selected))

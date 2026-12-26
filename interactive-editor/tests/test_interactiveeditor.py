@@ -720,11 +720,11 @@ class TestInteractiveEditorWidget:
         assert editor.get_verses() == [('v1', 'One'), ('c1', '{st}Amazing grace{/st}')]
 
     def test_right_click_menu_offers_insert_section(self, editor):
-        """Test that the editor's right-click menu starts with an Insert section submenu of every section type"""
+        """Test that the editor's right-click menu starts with an Insert Section submenu of every section type"""
         # WHEN: The context menu is built
         menu = editor.text_edit.createStandardContextMenu()
 
-        # THEN: Its first entry is the Insert section submenu with one action per section type
+        # THEN: Its first entry is the Insert Section submenu with one action per section type
         section_menu = menu.actions()[0].menu()
         assert section_menu is not None
         assert [action.data() for action in section_menu.actions()] == list(range(len(VerseType.names)))

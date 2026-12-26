@@ -71,9 +71,9 @@ class InteractiveEditCustomForm(InteractiveModeMixin, EditCustomForm, RegistryPr
                       'them. Please edit them in the slide list.')
         self.interactive_editor = CustomEditorWidget(self)
         self._create_mode_switch(
-            self, translate('InteractiveEditorPlugin', 'Slide list'),
-            translate('InteractiveEditorPlugin', 'Edit the text slide by slide'),
-            translate('InteractiveEditorPlugin', 'Edit the text of all slides, next to a picture of each'))
+            self, translate('InteractiveEditorPlugin', 'Slide List'),
+            translate('InteractiveEditorPlugin', 'Edit the text slide by slide.'),
+            translate('InteractiveEditorPlugin', 'Edit the text of all slides, next to a picture of each.'))
         for button in self.mode_button_group.buttons():
             button.setFixedHeight(self.title_edit.sizeHint().height())
         self._create_toolbar()
@@ -96,7 +96,7 @@ class InteractiveEditCustomForm(InteractiveModeMixin, EditCustomForm, RegistryPr
     def _add_structure_tools(self, toolbar):
         toolbar.add_toolbar_action(
             'newSlide', icon=editor_icon('split_slide'),
-            tooltip=translate('InteractiveEditorPlugin', 'New slide (Ctrl+Enter)'),
+            tooltip=translate('InteractiveEditorPlugin', 'New slide (Ctrl+Enter).'),
             triggers=lambda: self.interactive_editor.insert_slide_split())
 
     def _slide_texts(self):

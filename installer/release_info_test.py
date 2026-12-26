@@ -41,7 +41,8 @@ class ReleaseInfoTest(unittest.TestCase):
         return dict(line.split('=') for line in lines.splitlines())
 
     def test_first_release(self):
-        self.git('tag', 'v1.0.0')   # Not one of these releases
+        # Not one of these releases
+        self.git('tag', 'v1.0.0')
         today = datetime.now(timezone.utc).strftime('%Y.%m.%d')
         self.assertEqual(self.output(), {'build_date': today, 'is_due': 'true'})
 

@@ -78,9 +78,9 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         self._retranslate_interactive_mode()
         self.interactive_editor = InteractiveEditorWidget(self)
         self._create_mode_switch(
-            self.song_tab_widget, translate('InteractiveEditorPlugin', 'Verse list'),
-            translate('InteractiveEditorPlugin', 'Edit the lyrics verse by verse'),
-            translate('InteractiveEditorPlugin', 'Edit all lyrics as text, next to a picture of each slide'))
+            self.song_tab_widget, translate('InteractiveEditorPlugin', 'Verse List'),
+            translate('InteractiveEditorPlugin', 'Edit the lyrics verse by verse.'),
+            translate('InteractiveEditorPlugin', 'Edit all lyrics as text, next to a picture of each slide.'))
         self.mode_switch.layout().setContentsMargins(0, 0, 0, MODE_SWITCH_MARGIN // 2)
         # At the right end of the tab bar
         self.song_tab_widget.setCornerWidget(self.mode_switch, QtCore.Qt.Corner.TopRightCorner)
@@ -126,11 +126,11 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
 
     def _add_structure_tools(self, toolbar):
         self.insert_section_button = self._add_menu_button(
-            'insertSection', editor_icon('insert_section'), translate('InteractiveEditorPlugin', 'Insert section'),
+            'insertSection', editor_icon('insert_section'), translate('InteractiveEditorPlugin', 'Insert section.'),
             self.interactive_editor.create_section_menu)
         toolbar.add_toolbar_action(
             'splitSlide', icon=editor_icon('split_slide'),
-            tooltip=translate('InteractiveEditorPlugin', 'Split slide (Ctrl+Enter)'),
+            tooltip=translate('InteractiveEditorPlugin', 'Split slide (Ctrl+Enter).'),
             triggers=lambda: self.interactive_editor.insert_slide_split())
 
     def _retranslate_interactive_mode(self):

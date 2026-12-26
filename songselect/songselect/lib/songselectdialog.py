@@ -189,7 +189,7 @@ class SongSelectDialog(QtWidgets.QDialog):
 
     def on_folder_clicked(self):
         folder = QtWidgets.QFileDialog.getExistingDirectory(
-            self, translate('SongSelectPlugin', 'Folder your browser saves downloads in'), str(self.folder.folder))
+            self, translate('SongSelectPlugin', 'Folder Your Browser Saves Downloads In'), str(self.folder.folder))
         if folder:
             self.settings.setValue('songselect/download folder', folder)
             self.folder = DownloadFolder(folder)

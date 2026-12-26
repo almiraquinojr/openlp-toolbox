@@ -251,11 +251,11 @@ def test_menu(editor):
     def texts():
         menu = editor.create_background_menu(1)
         return {action.text(): action for action in menu.actions() if action.text()}
-    assert 'This slide only' not in texts() and not texts()["Use the Theme's Background"].isEnabled()
+    assert 'This Slide Only' not in texts() and not texts()["Use the Theme's Background"].isEnabled()
     editor.background_tray.select(editor.background_tray.color_list.item(2).data(QtCore.Qt.UserRole))
     actions = texts()
-    assert list(actions)[1:6] == ['This slide only', 'This slide and those after', 'This slide and those before',
-                                  'All of Verse 1', 'All slides']
+    assert list(actions)[1:6] == ['This Slide Only', 'This Slide and Those After', 'This Slide and Those Before',
+                                  'All of Verse 1', 'All Slides']
     actions['All of Verse 1'].trigger()
     assert [background is not None for background in _backgrounds(editor)] == [True, True, False, False]
     texts()["Use the Theme's Background"].trigger()
@@ -478,7 +478,7 @@ def test_use_from_the_library(editor, libraries, use):
     else:
         images.setCurrentRow(1)
         menu = editor.create_background_menu(0)
-        next(action for action in menu.actions() if action.text() == 'This slide only').trigger()
+        next(action for action in menu.actions() if action.text() == 'This Slide Only').trigger()
     green = 'image:Hill.png'
     assert _backgrounds(editor) == ([green] * 4 if use == 'double-click' else [green, None, None, None])
     assert list_media() == [green] and editor.background_tray.media_list.count() == 2

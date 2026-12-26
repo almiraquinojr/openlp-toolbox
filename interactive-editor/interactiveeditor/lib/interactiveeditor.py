@@ -223,7 +223,7 @@ class SectionGutter(QtWidgets.QWidget):
         super().__init__(text_edit)
         self.text_edit = text_edit
         self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(translate('InteractiveEditorPlugin', 'Click to change the section type'))
+        self.setToolTip(translate('InteractiveEditorPlugin', 'Click to change the section type.'))
 
     def sizeHint(self):
         return QtCore.QSize(self.text_edit.gutter_width(), 0)
@@ -237,7 +237,7 @@ class SectionGutter(QtWidgets.QWidget):
 
 class LyricsTextEdit(SlideTextEdit):
     """
-    The song editor's text box: its right-click menu also offers "Insert section", so new section labels can be added
+    The song editor's text box: its right-click menu also offers "Insert Section", so new section labels can be added
     where the user is pointing, and it has a margin that shows the sections.
     """
     def _setup_margin(self):
@@ -334,7 +334,7 @@ class LyricsTextEdit(SlideTextEdit):
     def createStandardContextMenu(self, *args):
         menu = super().createStandardContextMenu(*args)
         section_menu = self._editor.create_section_menu(menu)
-        section_menu.setTitle(translate('InteractiveEditorPlugin', 'Insert section'))
+        section_menu.setTitle(translate('InteractiveEditorPlugin', 'Insert Section'))
         section_menu.setIcon(editor_icon('insert_section'))
         first_action = menu.actions()[0] if menu.actions() else None
         menu.insertMenu(first_action, section_menu)

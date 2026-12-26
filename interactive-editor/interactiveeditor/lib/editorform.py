@@ -175,26 +175,26 @@ class InteractiveModeMixin:
         toolbar.add_toolbar_action(
             'optionalSplit', icon=editor_icon('optional_split'),
             tooltip=translate('InteractiveEditorPlugin', 'Optional split: only split here if the text does not fit '
-                              '(Ctrl+Shift+Enter)'),
+                              '(Ctrl+Shift+Enter).'),
             triggers=lambda: editor.insert_optional_split())
         toolbar.addSeparator()
         toolbar.add_toolbar_action(
-            'bold', icon=UiIcons().bold, tooltip=translate('InteractiveEditorPlugin', 'Bold'),
+            'bold', icon=UiIcons().bold, tooltip=translate('InteractiveEditorPlugin', 'Bold.'),
             triggers=lambda: editor.toggle_formatting('st'))
         toolbar.add_toolbar_action(
-            'italic', icon=UiIcons().italic, tooltip=translate('InteractiveEditorPlugin', 'Italic'),
+            'italic', icon=UiIcons().italic, tooltip=translate('InteractiveEditorPlugin', 'Italic.'),
             triggers=lambda: editor.toggle_formatting('it'))
         self.formatting_tags_button = self._add_menu_button(
-            'formattingTags', editor_icon('formatting_tags'), translate('InteractiveEditorPlugin', 'Formatting tags'),
+            'formattingTags', editor_icon('formatting_tags'), translate('InteractiveEditorPlugin', 'Formatting tags.'),
             editor.create_formatting_menu)
         toolbar.addSeparator()
         # (Ctrl+= is Ctrl++ without Shift)
         self.text_smaller_action = self._add_text_size_action(
             'textSmaller', editor_icon('text_smaller'),
-            translate('InteractiveEditorPlugin', 'Smaller text in the editor (Ctrl+-)'), -1, ['Ctrl+-'])
+            translate('InteractiveEditorPlugin', 'Smaller text in the editor (Ctrl+-).'), -1, ['Ctrl+-'])
         self.text_larger_action = self._add_text_size_action(
             'textLarger', editor_icon('text_larger'),
-            translate('InteractiveEditorPlugin', 'Larger text in the editor (Ctrl++)'), 1, ['Ctrl++', 'Ctrl+='])
+            translate('InteractiveEditorPlugin', 'Larger text in the editor (Ctrl++).'), 1, ['Ctrl++', 'Ctrl+='])
         editor.set_toolbar(toolbar)
         self._set_text_size(self.settings.value('interactive_editor/text size'))
 

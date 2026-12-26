@@ -37,12 +37,11 @@ from openlp.plugins.songs.lib.db import Song, init_schema as init_songs_schema
 from openlp.plugins.songs.lib.openlyricsxml import OpenLyrics
 
 from songsync.lib.db import SongLink, init_schema as init_links_schema
-from songsync.lib.sync import (CHANGES_ENDPOINT, CHECK_TIMEOUT, HEALTH_ENDPOINT, REQUEST_TIMEOUT, SERVER_ONLINE,
-                               SERVER_TOKEN_REJECTED, SYNC_ENDPOINT, Change, Choice, Decision, Pending, SyncClient,
-                               SyncEngine, SyncError, copy_title, is_unencrypted_internet_url, push_batches,
-                               song_to_payload)
-from songsync.lib.settingstab import (STATUS_CHECKING, STATUS_ICONS, STATUS_NOT_SET, STATUS_OFFLINE, STATUS_ONLINE,
-                                      STATUS_TOKEN_REJECTED, SongSyncTab)
+from songsync.lib.sync import CHANGES_ENDPOINT, CHECK_TIMEOUT, HEALTH_ENDPOINT, REQUEST_TIMEOUT, SERVER_ONLINE, \
+    SERVER_TOKEN_REJECTED, SYNC_ENDPOINT, Change, Choice, Decision, Pending, SyncClient, SyncEngine, SyncError, \
+    copy_title, is_unencrypted_internet_url, push_batches, song_to_payload
+from songsync.lib.settingstab import STATUS_CHECKING, STATUS_ICONS, STATUS_NOT_SET, STATUS_OFFLINE, STATUS_ONLINE, \
+    STATUS_TOKEN_REJECTED, SongSyncTab
 from songsync.songsyncplugin import PendingChanges, SongSyncPlugin, instance_name, is_supported
 
 OPENLYRICS_PATH = Path(__file__).parent / 'resources' / 'openlyrics'
@@ -404,14 +403,37 @@ def test_settings_tab_status_shows_only_latest_check(settings, state):
     """An answer to an older check, such as one for a URL since edited, is ignored"""
     tab = SongSyncTab(None, 'SongSync')
     tab.server_url_edit.setText('https://songs.example.org')
-    with patch('songsync.lib.settingstab.threading.Thread'):
+    with patch('songsync.lib.settingstab.run_thread') as mocked_run_thread:
         tab.check_server()
         tab.check_server()
+    # OpenLP refuses a second thread with the name of one that is still running
+    names = [call.args[1] for call in mocked_run_thread.call_args_list]
+    assert len(set(names)) == 2
     tab.on_status_checked(1, STATUS_OFFLINE, 'old')
     assert tab.status == STATUS_CHECKING
 
     tab.on_status_checked(2, STATUS_ONLINE, '')
     assert tab.status == STATUS_ONLINE
+
+
+def test_settings_tab_status_after_unexpected_error(settings, state):
+    """An error nobody expected is shown too, and OpenLP's list of threads is left without the check's"""
+    # GIVEN: A client that fails in a way it should not
+    tab = SongSyncTab(None, 'SongSync')
+    tab.server_url_edit.setText('https://songs.example.org')
+    threads = Registry().get('application').worker_threads
+    with patch('songsync.lib.settingstab.SyncClient') as MockedClient:
+        MockedClient.return_value.check_status.side_effect = ValueError('broken')
+
+        # WHEN: The server is checked
+        tab.check_server()
+        assert len(threads) == 1
+        _wait_until(lambda: tab.status != STATUS_CHECKING)
+
+    # THEN: The status says so, and the thread is gone
+    assert tab.status == STATUS_OFFLINE
+    assert 'broken' in tab.status_text.toolTip()
+    _wait_until(lambda: not threads)
 
 
 def test_settings_tab_rechecks_after_edits(settings, state):
