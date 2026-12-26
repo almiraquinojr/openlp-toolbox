@@ -102,11 +102,16 @@ def is_updated(manager, text):
 
 
 def test_all_copies_change_and_keep_their_own_choices(manager, library, qtbot):
+    # GIVEN: A song that is in the service twice, with its own notes and timing in each place
     first, second = add(manager, library), add(manager, library)
     first.notes, second.notes = 'First', 'Second'
     second.auto_play_slides_loop, second.timed_slide_interval = True, 5
+
+    # WHEN: The song is edited
     library.save('New text')
     qtbot.waitUntil(is_updated(manager, 'New text'))
+
+    # THEN: Both have the new text, and still their own choices
     new = [row['service_item'] for row in manager.service_items]
     assert [item.unique_identifier for item in new] == [first.unique_identifier, second.unique_identifier]
     assert [item.notes for item in new] == ['First', 'Second']
@@ -118,11 +123,16 @@ def test_all_copies_change_and_keep_their_own_choices(manager, library, qtbot):
 
 
 def test_other_items_stay(manager, library, qtbot):
+    # GIVEN: A song in the service, another song, and an item of another plugin with the same number
     edited, other, other_plugin = (add(manager, library) for _ in range(3))
     other.edit_id = 8
     other_plugin.name = 'bibles'
+
+    # WHEN: The first song is edited
     library.save('New text')
     qtbot.waitUntil(lambda: manager.service_items[0]['service_item'] is not edited)
+
+    # THEN: The others are the same as before
     assert [row['service_item'] for row in manager.service_items[1:]] == [other, other_plugin]
     assert texts(manager) == [['New text'], ['Old text'], ['Old text']]
 
@@ -133,40 +143,60 @@ def test_other_items_stay(manager, library, qtbot):
     (None, True, None),            # "Default" was chosen in the service
 ])
 def test_theme(manager, library, qtbot, in_service, is_overwritten, expected):
+    # GIVEN: An item with a theme, chosen in the service or not
     library.saved.theme_name = 'before'
     item = add(manager, library)
     item.theme, item.theme_overwritten = in_service, is_overwritten
+
+    # WHEN: Its text and theme are edited
     library.save('New text', 'after')
     qtbot.waitUntil(is_updated(manager, 'New text'))
+
+    # THEN: The new theme is used, unless the user chose one in the service
     new = manager.service_items[0]['service_item']
     assert (new.theme, new.theme_overwritten) == (expected, is_overwritten)
     assert new.unique_identifier == item.unique_identifier
 
 
 def test_theme_is_removed(manager, library, qtbot):
+    # GIVEN: An item with a theme
     library.saved.theme_name = 'before'
     add(manager, library)
+
+    # WHEN: It is saved without one
     library.save('New text', None)
     qtbot.waitUntil(is_updated(manager, 'New text'))
+
+    # THEN: It has no theme in the service either
     assert manager.service_items[0]['service_item'].theme is None
 
 
 def test_what_openlp_lost_is_restored(manager, library, qtbot):
+    # GIVEN: An item with its own timing
     # Editing from the service: OpenLP replaces the item itself, before the tweak does
     item = add(manager, library)
     item.auto_play_slides_loop = True
+
+    # WHEN: It is edited from the service
     library.save('New text')
     replaced = library.build_service_item(MagicMock(data=lambda role: library.saved.id), None)
     manager.service_items[0]['service_item'] = replaced
     qtbot.waitUntil(lambda: manager.service_items[0]['service_item'] is not replaced)
+
+    # THEN: The timing and the identifier are those it had
     new = manager.service_items[0]['service_item']
     assert new.auto_play_slides_loop and new.unique_identifier == item.unique_identifier
 
 
 def test_waits_while_the_list_is_drawn(manager, library, qtbot):
+    # GIVEN: A service list that is being drawn
     item = add(manager, library)
     manager.is_running_repaint = True
+
+    # WHEN: The song is edited
     library.save('New text')
+
+    # THEN: The item stays until the list is ready, and is replaced then
     qtbot.wait(50)
     assert manager.service_items[0]['service_item'] is item
     manager.is_running_repaint = False
@@ -174,9 +204,14 @@ def test_waits_while_the_list_is_drawn(manager, library, qtbot):
 
 
 def test_removed_row_stays_removed(manager, library, qtbot):
+    # GIVEN: A song in the service
     add(manager, library)
+
+    # WHEN: It is edited, and removed from the service right after that
     library.save('New text')
     manager.service_items.clear()
+
+    # THEN: It is not put back
     qtbot.wait(50)
     assert manager.service_items == []
     manager.set_modified.assert_not_called()
@@ -184,33 +219,48 @@ def test_removed_row_stays_removed(manager, library, qtbot):
 
 @pytest.mark.parametrize('is_playing', [False, True])
 def test_live_changes_on_its_slide(manager, library, registry, qtbot, is_playing):
+    # GIVEN: A song that is live at its last slide, playing its slides or not
     library.text = 'One|Two|Three'
     live = registry.get('live_controller')
     live.service_item = add(manager, library)
     live.preview_widget.current_slide_number.return_value = 2
     live.play_slides_loop.isChecked.return_value = is_playing
     live.play_slides_once.isChecked.return_value = False
+
+    # WHEN: It is edited, and has fewer slides now
     library.save('One|Two, edited')
     qtbot.waitUntil(lambda: live._process_item.called)
+
+    # THEN: It is live again at its new last slide, still playing if it was, and the preview is left alone
     live._process_item.assert_called_once_with(manager.service_items[0]['service_item'], 1, is_reloading=True)
     assert live.on_play_slides_loop.called is is_playing
     registry.get('preview_controller')._process_item.assert_not_called()
 
 
 def test_live_is_not_disturbed(manager, library, registry, qtbot):
+    # GIVEN: A song that is live
     live = registry.get('live_controller')
     item = live.service_item = add(manager, library)
+
+    # WHEN: It is saved with the same text
     library.save('Old text')
+
+    # THEN: It is replaced in the service, but not shown again
     qtbot.waitUntil(lambda: manager.service_items[0]['service_item'] is not item)
     qtbot.wait(20)
     live._process_item.assert_not_called()
 
 
 def test_turning_it_off(manager, library, tweak, qtbot):
+    # GIVEN: A song that is in the service, and was just edited
     item = add(manager, library)
     library.save('New text')
+
+    # WHEN: The tweak is turned off, and the song is edited again
     tweak.set_applied(False)
     library.save('Newer text', 'theme')
+
+    # THEN: The item stays as it was
     qtbot.wait(50)
     assert manager.service_items[0]['service_item'] is item
     assert not tweak.previous_themes

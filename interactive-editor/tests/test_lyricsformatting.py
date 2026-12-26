@@ -66,6 +66,7 @@ def _format_at(edit, position):
 ])
 def test_round_trip_keeps_tags(edit, text):
     """Test that tagged lyrics survive being shown as styling and read back"""
+    # GIVEN: Lyrics with formatting tags
     # WHEN: Tagged text is loaded and read back
     _load(edit, text)
     result = tagged_text(edit.document())
@@ -77,6 +78,7 @@ def test_round_trip_keeps_tags(edit, text):
 
 def test_tags_are_not_visible_as_text(edit):
     """Test that the tags themselves do not appear in the editor"""
+    # GIVEN: Lyrics with a word that is bold
     # WHEN: Tagged text is loaded
     _load(edit, 'Amazing {st}grace{/st}')
 
@@ -108,15 +110,22 @@ def test_every_paired_tag_has_a_visible_style(edit):
 
 def test_styles_match_tags(edit):
     """Test the specific look of bold, italic, red, superscript, underline and uppercase"""
+    # GIVEN: The tags of OpenLP
+    # WHEN: Their look in the editor is asked for
+    # THEN: It is like that on the screen
     assert char_format_for(['st']).fontWeight() == QtGui.QFont.Weight.Bold
     assert char_format_for(['it']).fontItalic() is True
     assert char_format_for(['r']).foreground().color() == QtGui.QColor('red')
     assert char_format_for(['su']).verticalAlignment() == QtGui.QTextCharFormat.VerticalAlignment.AlignSuperScript
     assert char_format_for(['u']).fontUnderline() is True
     assert char_format_for(['uc']).fontCapitalization() == QtGui.QFont.Capitalization.AllUppercase
+
+    # WHEN: It is asked for a tag that the user has made
     # A user's own tag that is faded and smaller
     tags = {'faded': {'start html': '<span style="opacity: 0.60; font-size: 80%;">'}}
     preview = char_format_for(['faded'], tags)
+
+    # THEN: It is faded and smaller, as the tag says
     assert preview.foreground().color().alphaF() == pytest.approx(0.6, abs=0.01)
     assert preview.property(QtGui.QTextFormat.Property.FontSizeAdjustment) == -1
 
@@ -208,7 +217,8 @@ def test_applied_tags_of_selection(edit):
     # GIVEN: Red text where only 'grace' is also bold
     _load(edit, '{r}Amazing {st}grace{/st}{/r}')
 
-    # WHEN / THEN: Selecting 'grace' gives red and bold, selecting everything only red
+    # WHEN: 'grace' is selected, and then everything
+    # THEN: Red and bold are applied, and then only red
     _select(edit, 8, 13)
     assert applied_tags(edit) == {'r', 'st'}
     _select(edit, 0, 13)
@@ -221,5 +231,6 @@ def test_applied_tags_without_selection(edit):
     _load(edit, '')
     toggle_tag(edit, 'it')
 
+    # WHEN: The applied tags are asked for
     # THEN: Italic is applied
     assert applied_tags(edit) == {'it'}

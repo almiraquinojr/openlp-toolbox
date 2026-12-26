@@ -72,25 +72,43 @@ def rows(dialog):
 
 
 def test_open_browser(dialog):
+    # GIVEN: The window
     with patch.object(songselectdialog.QtGui.QDesktopServices, 'openUrl', return_value=True) as open_url:
+        # WHEN: The user opens SongSelect
         dialog.open_button.click()
+
+    # THEN: It opens in the browser
     open_url.assert_called_once_with(QtCore.QUrl(SONGSELECT_URL))
 
 
 def test_browser_does_not_open(dialog):
+    # GIVEN: A computer on which no browser opens
     with patch.object(songselectdialog.QtGui.QDesktopServices, 'openUrl', return_value=False), \
             patch.object(QtWidgets.QMessageBox, 'warning') as warning:
+
+        # WHEN: The user opens SongSelect
         dialog.open_button.click()
+
+    # THEN: The message has the address
     assert SONGSELECT_URL in warning.call_args[0][2]
 
 
 def test_downloads_appear_and_import(dialog, tmp_path, library, qtbot):
     """A song downloaded while the window is open shows up by itself, and is imported once"""
+    # GIVEN: The window with an empty folder
     assert rows(dialog) == [] and not dialog.import_button.isEnabled()
+
+    # WHEN: A song is downloaded
     download(tmp_path, 'New song', 1)
+
+    # THEN: It is in the list, ready to be imported
     qtbot.waitUntil(lambda: rows(dialog) == [('New song', 'New', True)], timeout=4000)
     assert dialog.import_button.isEnabled()
+
+    # WHEN: It is imported
     dialog.import_button.click()
+
+    # THEN: It is in the library, cannot be imported again, and the file is still there
     assert library == {'1'} and dialog.imported_count == 1
     assert rows(dialog) == [('New song', 'Already in OpenLP', False)]
     assert not dialog.import_button.isEnabled()
@@ -98,46 +116,72 @@ def test_downloads_appear_and_import(dialog, tmp_path, library, qtbot):
 
 
 def test_duplicates_are_not_ticked(dialog, tmp_path, library):
+    # GIVEN: A song that is in the library, and one that was downloaded twice
     library.add('1')
     download(tmp_path, 'Known', 1)
     download(tmp_path, 'Twice', 2, age=5)
     download(tmp_path, 'Twice (1)', 2, age=10)
+
+    # WHEN: The window looks for downloads
     dialog.refresh()
+
+    # THEN: Only the newest of what is not in the library is ticked
     assert rows(dialog) == [('Known', 'Already in OpenLP', False), ('Twice', 'New', True),
                             ('Twice (1)', 'Older download', False)]
+
+    # WHEN: The user ticks the song that is in the library, and downloads another one
     # Ticking a duplicate imports it all the same, and the choice survives another download
     dialog.song_list.topLevelItem(0).setCheckState(0, QtCore.Qt.Checked)
     download(tmp_path, 'Another', 3, age=20)
     dialog.refresh()
+
+    # THEN: It is still ticked
     assert rows(dialog)[0] == ('Known', 'Already in OpenLP', True)
+
+    # WHEN: The songs are imported
     dialog.import_button.click()
+
+    # THEN: It is one of them
     assert dialog.imported_count == 3
 
 
 def test_failed_import(dialog, tmp_path):
+    # GIVEN: A song that cannot be imported, and one that can
     download(tmp_path, 'Bad', 1)
     download(tmp_path, 'Good', 2, age=5)
     dialog.refresh()
     with patch.object(QtWidgets.QMessageBox, 'warning') as warning:
+        # WHEN: Both are imported
         dialog.import_button.click()
+
+    # THEN: The message names the first only, and the list says so too
     assert 'Bad' in warning.call_args[0][2] and 'Good' not in warning.call_args[0][2]
     assert rows(dialog) == [('Bad', 'Could not be imported', False), ('Good', 'Already in OpenLP', False)]
 
 
 def test_change_folder(dialog, settings, tmp_path):
+    # GIVEN: Another folder with a song
     other = tmp_path / 'other'
     other.mkdir()
     download(other, 'Elsewhere', 1)
     with patch.object(QtWidgets.QFileDialog, 'getExistingDirectory', return_value=str(other)):
+        # WHEN: The user chooses that folder
         dialog.folder_button.click()
+
+    # THEN: It is remembered, and its song is in the list
     assert settings.value('songselect/download folder') == str(other)
     assert rows(dialog) == [('Elsewhere', 'New', True)]
     assert str(other) in dialog.folder_label.text()
 
 
 def test_unreadable_folder(dialog, tmp_path):
+    # GIVEN: A folder that is not there any more
     dialog.folder = songselectdialog.DownloadFolder(tmp_path / 'gone')
+
+    # WHEN: The window looks for downloads
     dialog.refresh()
+
+    # THEN: It says so, and the list is empty
     assert 'Cannot read' in dialog.folder_label.text() and rows(dialog) == []
 
 
@@ -147,6 +191,9 @@ def test_unreadable_folder(dialog, tmp_path):
     ('3.1.7', True), ('3.1.8', True), ('3.1.12.dev3', True), ('3.1.6', False), ('3.2.0', False), ('4.0.0', False),
     ('', False), (None, False)])
 def test_is_supported(version, supported):
+    # GIVEN: A version of OpenLP
+    # WHEN: The plugin looks whether it can work with it
+    # THEN: Only 3.1.7 and later 3.1.x are supported
     assert is_supported(version) is supported
 
 
@@ -156,65 +203,100 @@ def make_plugin(version='3.1.7'):
 
 
 def test_unsupported_version(settings, state):
+    # GIVEN: Another OpenLP than 3.1.x
+    # WHEN: The plugin is made
+    # THEN: It is disabled
     assert make_plugin('4.0.0').status == PluginStatus.Disabled
 
 
 def test_menu_item(settings, state):
     """The plugin's item takes the place of OpenLP's own while the plugin is active"""
+    # GIVEN: OpenLP's menus, with its own item for SongSelect
     menu = QtWidgets.QMenu()
     original, last = menu.addAction('CCLI SongSelect'), menu.addAction('Last')
     tools_menu, songs_menu = QtWidgets.QMenu(), QtWidgets.QMenu()
     Registry().register('songs_plugin', MagicMock(import_songselect_item=original, song_tools_menu=songs_menu))
     plugin = make_plugin()
     assert plugin.status == PluginStatus.Active and plugin.about()
+
+    # WHEN: The plugin adds its items
     plugin.add_import_menu_item(menu)
     plugin.add_tools_menu_item(tools_menu)
+
+    # THEN: Its own is before OpenLP's, and hidden
     assert menu.actions() == [plugin.songselect_action, original, last]
     assert original.isVisible() and not plugin.songselect_action.isVisible()
+
+    # WHEN: The plugin is switched on
     plugin.initialise()
+
+    # THEN: Its items are shown in the place of OpenLP's
     assert plugin.songselect_action.isVisible() and not original.isVisible()
     assert songs_menu.actions() == [plugin.numbers_action] and plugin.numbers_action.isVisible()
+
+    # WHEN: The plugin is switched off
     plugin.finalise()
+
+    # THEN: OpenLP's item is back
     assert original.isVisible() and not plugin.songselect_action.isVisible()
     assert not plugin.numbers_action.isVisible()
 
 
 @pytest.mark.parametrize('imported, reloads', [(2, 1), (0, 0)])
 def test_song_list_is_reloaded(settings, state, imported, reloads):
+    # GIVEN: OpenLP with a list of songs
     Registry().register('main_window', None)
     Registry().register('songs_plugin', MagicMock())
     on_load = MagicMock()
     Registry().register_function('songs_load_list', on_load)
     plugin = make_plugin()
+
+    # WHEN: The window is used, and closed
     with patch.object(songselectdialog, 'SongSelectDialog') as MockedDialog:
         MockedDialog.return_value.imported_count = imported
         plugin.on_songselect_triggered()
+
+    # THEN: The list is made again when songs were imported
     MockedDialog.return_value.exec.assert_called_once_with()
     assert on_load.call_count == reloads
 
 
 @pytest.mark.parametrize('saved, reloads', [(2, 1), (0, 0)])
 def test_song_list_is_reloaded_after_numbers(settings, state, saved, reloads):
+    # GIVEN: OpenLP with a list of songs
     Registry().register('main_window', None)
     Registry().register('songs_plugin', MagicMock())
     on_load = MagicMock()
     Registry().register_function('songs_load_list', on_load)
+
+    # WHEN: The window for the numbers is used, and closed
     with patch.object(cclinumbersdialog, 'CcliNumbersDialog') as MockedDialog:
         MockedDialog.return_value.saved_count = saved
         make_plugin().on_numbers_triggered()
+
+    # THEN: The list is made again when numbers were saved
     MockedDialog.return_value.exec.assert_called_once_with()
     assert on_load.call_count == reloads
 
 
 def test_songs_plugin_inactive(settings, state):
+    # GIVEN: A Songs plugin that is switched off
     Registry().register('main_window', None)
     Registry().register('songs_plugin', MagicMock(is_active=lambda: False))
     plugin = make_plugin()
+
+    # WHEN: The user opens the window to import songs
     with patch.object(songselectdialog, 'SongSelectDialog') as MockedDialog, \
             patch.object(QtWidgets.QMessageBox, 'information') as information:
         plugin.on_songselect_triggered()
+
+    # THEN: There is a message in its place
     MockedDialog.assert_not_called()
     information.assert_called_once()
+
+    # WHEN: The user opens the window for the numbers
     with patch.object(QtWidgets.QMessageBox, 'information') as information:
         plugin.on_numbers_triggered()
+
+    # THEN: There is a message in its place too
     information.assert_called_once()

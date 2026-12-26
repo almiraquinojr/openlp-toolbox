@@ -104,37 +104,51 @@ def push(client, **changes):
 
 def test_same_endpoints(client):
     """The spec has every endpoint of the API, and no others"""
+    # GIVEN: The endpoints that the server has
     served = {(rule.rule.replace('<song_uuid>', '{uuid}'), method.lower())
               for rule in client.server.app.url_map.iter_rules() for method in rule.methods - {'HEAD', 'OPTIONS'}
               if rule.rule == '/health' or rule.rule.startswith('/api/')}
 
+    # WHEN: They are compared with those in the spec
+    # THEN: They are the same
     assert served == {(path, method) for path, methods in SPEC['paths'].items() for method in methods}
 
 
 def test_token_needed_where_the_spec_says(client):
     """Without a token, only the operations with an empty ``security`` answer"""
+    # GIVEN: A client without a token
     del client.environ_base['HTTP_AUTHORIZATION']
+
+    # WHEN: It uses each endpoint
     for path, methods in SPEC['paths'].items():
         for method, operation in methods.items():
             response = client.open(path.replace('{uuid}', SONG['uuid']), method=method.upper())
+
+            # THEN: Only those that need no token answer
             check(response, method, path, 200 if operation.get('security') == [] else 401)
 
 
 def test_replies_match(client):
     """Every kind of reply has the fields and types in the spec"""
+    # GIVEN: A server without songs
     check(client.get('/health'), 'get', '/health')
+
+    # WHEN: A song is pushed in each way, deleted and read
     statuses = [push(client)['status'], push(client)['status'], push(client, title='Edited')['status'],
                 push(client, title='Edited', base_revision=1)['status']]
     for deleted in (False, True):
         if deleted:
             deletion = {'uuid': SONG['uuid'], 'deleted': True, 'base_revision': 2}
             validator(SCHEMAS['Push']).validate({'songs': [deletion]})
+
+            # THEN: Each reply is as in the spec
             check(client.post('/api/songs/sync', json={'songs': [deletion]}), 'post', '/api/songs/sync')
         (change,) = check(client.get('/api/songs/changes?since=0&include_deleted=1'), 'get',
                           '/api/songs/changes')['songs']
         (listed,) = check(client.get('/api/songs'), 'get', '/api/songs')
         assert change['deleted'] is listed['deleted'] is deleted
 
+    # THEN: Every status of a push was there
     assert statuses == ['created', 'unchanged', 'conflict', 'updated']
     assert set(statuses) == set(SCHEMAS['PushResult']['properties']['status']['enum'])
     xml = client.get(f'/api/songs/{SONG["uuid"]}')
@@ -142,6 +156,9 @@ def test_replies_match(client):
 
 
 def test_errors_match(client):
+    # GIVEN: A server without songs
+    # WHEN: A song that is not there is read, and a push without songs is sent
+    # THEN: Both errors are as in the spec
     check(client.get(f'/api/songs/{uuid.uuid4()}'), 'get', '/api/songs/{uuid}', 404)
     check(client.post('/api/songs/sync', json={}), 'post', '/api/songs/sync', 400)
 
@@ -150,19 +167,26 @@ def test_errors_match(client):
                                      {'base_revision': '1'}, {'last_modified': 5}, {'deleted': 'yes'}])
 def test_same_songs_refused(client, changes):
     """A song the server refuses is not valid in the spec either"""
+    # GIVEN: A push with a song that has something wrong
     body = {'songs': [{**SONG, **changes}]}
 
+    # WHEN: It is sent
+    # THEN: The server refuses it, and it is not valid in the spec either
     assert client.post('/api/songs/sync', json=body).status_code == 400
     assert not validator(SCHEMAS['Push']).is_valid(body)
 
 
 def test_api_md_examples_match():
     """The JSON examples in API.md, in the order they appear, are valid in the spec"""
+    # GIVEN: The examples in API.md
     text = (APP_PATH.parent / 'API.md').read_text(encoding='utf-8')
     examples = [json.loads(block) for block in re.findall(r'```json\n(.*?)```', text, re.DOTALL)]
     names = ['Health', 'Changes', 'Push', 'PushReply', 'Error']
 
     assert len(examples) == len(names)
+
+    # WHEN: They are compared with the spec
     for name, example in zip(names, examples):
+        # THEN: Each is valid, and has no fields that the spec does not have
         validator(SCHEMAS[name]).validate(example)
         assert name == 'Push' or undocumented(example, SCHEMAS[name]) == []

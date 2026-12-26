@@ -93,25 +93,42 @@ def _start(videos, row):
 
 def test_picture_covers_the_start(videos):
     """The slide comes with its picture, which only goes once the video plays"""
+    # GIVEN: A slide with a video, that does not play yet
     _go(videos, 1)
     videos._check()
+
+    # THEN: The slide has its picture
     assert videos.display.scripts == ['Display.coverSlideVideo(1, true);', 'go 1']
+
+    # WHEN: The video plays
     FakeVideo.made[0].plays = True
     videos._check()
+
+    # THEN: The picture is gone
     assert videos.display.scripts[-1] == 'Display.coverSlideVideo(1, false);'
 
 
 def test_same_video_plays_on(videos):
     """The next slide with the same video comes without the picture"""
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: The next slide has the same one
     _go(videos, 2)
+
+    # THEN: It plays on, without a picture
     assert videos.display.scripts == ['Display.coverSlideVideo(2, false);', 'go 2'] and len(FakeVideo.made) == 1
 
 
 def test_next_video(videos, qtbot):
     """The video before it goes on for a moment, until it is surely covered"""
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: The next slide has another one
     _go(videos, 3)
+
+    # THEN: Both play, and the first stops a bit later
     first, second = FakeVideo.made
     assert second.path == SKY and not first.is_ended
     qtbot.waitUntil(lambda: first.is_ended)
@@ -119,52 +136,93 @@ def test_next_video(videos, qtbot):
 
 
 def test_slide_without_a_video(videos, qtbot):
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: The next slide has none
     _go(videos, 0)
+
+    # THEN: It stops
     qtbot.waitUntil(lambda: FakeVideo.made[0].is_ended)
     assert videos.current is None and not videos._timer.isActive()
 
 
 def test_hidden_display(videos):
     """No video on the user's own desktop: it stops at once, starts again later, and never starts while hidden"""
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: The user's desktop is shown
     videos.display.hide_mode = HideMode.Screen
     videos.update()
+
+    # THEN: It stops at once
     assert FakeVideo.made[0].is_ended and videos.display.scripts == ['Display.coverSlideVideo(1, true);']
+
+    # WHEN: The user goes to a slide with another video
     _go(videos, 3)
+
+    # THEN: It does not start
     assert len(FakeVideo.made) == 1
+
+    # WHEN: The display is shown
     videos.display.hide_mode = None
     videos.update()
+
+    # THEN: It starts
     assert FakeVideo.made[1].path == SKY
+
+    # WHEN: The display goes away
     # With one screen the display is often not there at all
     videos.display.hide()
     videos.update()
+
+    # THEN: It stops
     assert FakeVideo.made[1].is_ended and videos.current is None
 
 
 @pytest.mark.parametrize('hide_mode', [HideMode.Blank, HideMode.Theme])
 def test_covered_display(videos, hide_mode):
     """It plays on behind a black screen, and shows with the theme"""
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: The screen is black, or shows only the theme
     videos.display.hide_mode = hide_mode
     videos.update()
+
+    # THEN: It plays on
     assert not FakeVideo.made[0].is_ended
 
 
 def test_video_that_does_not_play(videos):
     """The slide keeps its picture, and it is not tried over and over"""
+    # GIVEN: A video that cannot be played
     _go(videos, 1)
     FakeVideo.made[0].has_failed = True
+
+    # WHEN: It is looked at a few times
     videos._check()
     videos.update()
+
+    # THEN: It is only tried once, and the picture stays
     assert len(FakeVideo.made) == 1 and 'false' not in ' '.join(videos.display.scripts)
+
+    # WHEN: The user goes to a slide with another video
     _go(videos, 3)
+
+    # THEN: That one is tried
     assert len(FakeVideo.made) == 2
 
 
 def test_other_content(videos, qtbot):
     """Something else on the display stops the video"""
+    # GIVEN: A video that plays
     _start(videos, 1)
+
+    # WHEN: Something else is on the display
     videos.set_paths([])
     videos.update()
+
+    # THEN: It stops
     qtbot.waitUntil(lambda: FakeVideo.made[0].is_ended)

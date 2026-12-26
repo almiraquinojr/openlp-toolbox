@@ -105,53 +105,89 @@ def _tray_mime(editor, row=1):
     (SECTION, [RED, RED, None, None]), (ALL, [RED] * 4),
 ])
 def test_scopes(editor, scope, expected):
+    # GIVEN: A song with four slides
+    # WHEN: A slide gets a background, for itself or also for others
     editor.set_slide_background(1, scope, RED)
+
+    # THEN: Those slides have it, in the text and in the grid
     assert _backgrounds(editor) == expected
     assert [slide.background for slide in editor.slide_list.list.slides] == expected
 
 
 def test_background_stays_with_its_text(editor):
     """Backgrounds move along with the text, and can be undone"""
+    # GIVEN: A slide with a background
     editor.set_slide_background(1, ONLY, RED)
+
+    # WHEN: A slide is added before it
     cursor = editor.text_edit.document().find('One')
     cursor.insertText('Zero\n\nOne')
+
+    # THEN: The background is still on the same words
     assert _backgrounds(editor) == [None, None, RED, None, None]
+
+    # WHEN: The slide is split
     # Both halves of a slide that is split have it
     editor.text_edit.setTextCursor(editor.text_edit.document().find('lines'))
     editor.text_edit.moveCursor(QtGui.QTextCursor.StartOfBlock)
     editor.insert_slide_split()
+
+    # THEN: Both halves have it
     assert _backgrounds(editor) == [None, None, RED, RED, None, None]
+
+    # WHEN: All of it is undone
     for _step in range(3):
         editor.text_edit.undo()
+
+    # THEN: The text and the backgrounds are as they were
     assert _backgrounds(editor) == [None] * 4 and editor.text_edit.toPlainText() == SONG
 
 
 def test_new_section_has_no_background(editor):
     """A section added at the end starts with the theme's background, and is undone in one step"""
+    # GIVEN: A last slide with a background
     editor.set_slide_background(3, ONLY, RED)
+
+    # WHEN: A section is added after it
     editor.text_edit.moveCursor(QtGui.QTextCursor.End)
     editor.insert_section(VerseType.Bridge)
     editor.text_edit.insertPlainText('Five')
+
+    # THEN: It has none
     assert _backgrounds(editor) == [None, None, None, RED, None]
+
+    # WHEN: That is undone
     editor.text_edit.undo()
     editor.text_edit.undo()
+
+    # THEN: The text is as it was
     assert editor.text_edit.toPlainText() == SONG
 
 
 def test_loading_cannot_be_undone(editor):
     """Undo right after opening a song does not take its backgrounds or its text away"""
+    # GIVEN: A song that was opened, with its backgrounds
     editor.set_backgrounds([None, RED, None, BLUE])
+
+    # WHEN: The user undoes something
     editor.text_edit.undo()
+
+    # THEN: There is nothing to undo
     assert _backgrounds(editor) == [None, RED, None, BLUE] and editor.text_edit.toPlainText() == SONG
 
 
 def test_grid_follows_the_cursor(editor):
     """Moving the cursor goes to its slide in the grid at once, and scrolls to it"""
+    # GIVEN: A song with 40 slides
     editor.text_edit.setPlainText('\n\n'.join(f'[Verse {number}]\nLine {number}' for number in range(1, 41)))
     editor.refresh_slides()
     grid = editor.slide_list.list
+
+    # WHEN: The cursor goes to one of them
     for number in (40, 1, 23):
         editor.text_edit.setTextCursor(editor.text_edit.document().find(f'Line {number}'))
+
+        # THEN: It is the current one in the grid, and can be seen
         assert grid.currentRow() == number - 1
         assert editor.slide_list.counter_label.text() == f'Slide {number} of 40'
         assert grid.viewport().rect().contains(_slide_rect(editor, number - 1))
@@ -159,17 +195,30 @@ def test_grid_follows_the_cursor(editor):
 
 def test_clicking_in_the_grid(editor):
     """A click goes to the slide's text; the cross takes its background away; the button opens its menu"""
+    # GIVEN: A slide with a background
     grid, delegate = editor.slide_list.list, editor.slide_list.list.itemDelegate()
     editor.set_slide_background(2, ONLY, RED)
+
+    # WHEN: It is clicked
     QtTest.QTest.mouseClick(grid.viewport(), QtCore.Qt.LeftButton, pos=_slide_rect(editor, 2).center())
+
+    # THEN: The cursor goes to its text, and it still has the background
     assert editor.text_edit.textCursor().block().text() == 'Three' and _backgrounds(editor)[2] == RED
+
+    # WHEN: The button of another slide is clicked
     with patch.object(QtWidgets.QMenu, 'exec') as mocked_exec:
         button = delegate.button_rect(grid.visualItemRect(grid.item(1)))
         QtTest.QTest.mouseClick(grid.viewport(), QtCore.Qt.LeftButton, pos=button.center())
+
+        # THEN: Its menu opens, and the cursor goes to its text
         mocked_exec.assert_called_once()
     assert editor.text_edit.textCursor().block().text() == 'Two'
+
+    # WHEN: The cross of the background is clicked
     cross = delegate.remove_rect(grid.visualItemRect(grid.item(2)), background_name(RED))
     QtTest.QTest.mouseClick(grid.viewport(), QtCore.Qt.LeftButton, pos=cross.center())
+
+    # THEN: It is gone
     assert _backgrounds(editor) == [None] * 4
 
 
@@ -178,9 +227,14 @@ def test_clicking_in_the_grid(editor):
 ])
 def test_drop_on_a_slide(editor, share, expected):
     """The left, middle and right of a slide are for those before, this one, and those after"""
+    # GIVEN: A background from the tray, and a place on a slide
     rect = _slide_rect(editor, 1)
     position = QtCore.QPoint(rect.left() + round(rect.width() * share), rect.center().y())
+
+    # WHEN: It is dropped there
     assert _drag(editor.slide_list.list, position, _tray_mime(editor))
+
+    # THEN: The slides that the place stands for have it
     assert [background is not None for background in _backgrounds(editor)] == expected
     assert editor.slide_list.list.drop_target is None
 
@@ -191,28 +245,46 @@ def test_drop_on_a_slide(editor, share, expected):
 ])
 def test_drop_in_the_lyrics(editor, line, expected):
     """On a label it is for the section, on a line for its slide. The text does not change"""
+    # GIVEN: A background from the tray, and a line of the lyrics
     text_edit = editor.text_edit
     position = text_edit.cursorRect(text_edit.document().find(line)).center()
+
+    # WHEN: It is dropped there
     assert _drag(text_edit, position, _tray_mime(editor))
+
+    # THEN: The section or the slide has it, and the text is the same
     assert [background is not None for background in _backgrounds(editor)] == expected
     assert text_edit.toPlainText() == SONG
 
 
 def test_other_drops_are_not_taken(editor):
     """Text can still be dropped in the lyrics, but not on a slide"""
+    # GIVEN: Text that is dragged from somewhere
     mime_data = QtCore.QMimeData()
     mime_data.setText('Dropped')
+
+    # WHEN: It is dropped on a slide
+    # THEN: It is refused
     assert not _drag(editor.slide_list.list, _slide_rect(editor, 1).center(), mime_data)
+
+    # WHEN: It is dropped in the lyrics
     text_edit = editor.text_edit
     _drag(text_edit, text_edit.cursorRect(text_edit.document().find('One')).center(), mime_data)
+
+    # THEN: It is there
     assert 'Dropped' in text_edit.toPlainText() and not any(_backgrounds(editor))
 
 
 def test_drop_an_image_file(editor, tmp_path):
     """An image from another program is added to the tray, and used"""
+    # GIVEN: An image from another program
     mime_data = QtCore.QMimeData()
     mime_data.setUrls([QtCore.QUrl.fromLocalFile(str(_picture(tmp_path / 'Green hill.png')))])
+
+    # WHEN: It is dropped on a slide
     assert _drag(editor.slide_list.list, _slide_rect(editor, 0).center(), mime_data)
+
+    # THEN: It is in the tray, and the slide has it and shows it
     assert _backgrounds(editor)[0] == 'image:Green hill.png'
     assert editor.background_tray.media_list.count() == 2 and editor.background_tray.media_list.empty_label.isHidden()
     # Its slide shows it
@@ -222,6 +294,7 @@ def test_drop_an_image_file(editor, tmp_path):
 
 def test_a_video_in_the_tray(editor, tmp_path):
     """A video can be dropped like an image, and is shown as a still with a mark"""
+    # GIVEN: A video from another program
     (tmp_path / 'Sea.mp4').write_bytes(b'video')
 
     def make_stills(source, first, still):
@@ -229,8 +302,12 @@ def test_a_video_in_the_tray(editor, tmp_path):
         return bool(_picture(still))
     mime_data = QtCore.QMimeData()
     mime_data.setUrls([QtCore.QUrl.fromLocalFile(str(tmp_path / 'Sea.mp4'))])
+
+    # WHEN: It is dropped on a slide
     with patch('interactiveeditor.lib.slidegrid.make_stills', make_stills):
         assert _drag(editor.slide_list.list, _slide_rect(editor, 0).center(), mime_data)
+
+    # THEN: The slide has it, and shows its still
     assert _backgrounds(editor)[0] == 'video:Sea.mp4' and background_name('video:Sea.mp4') == '▶ Sea'
     image = editor.slide_list.list.thumbnail(0, QtCore.QSize(160, 90)).toImage()
     assert image.pixelColor(150, 85).green() > 240 and image.pixelColor(150, 85).red() < 15
@@ -238,54 +315,94 @@ def test_a_video_in_the_tray(editor, tmp_path):
 
 def test_drop_image_files_in_the_tray(editor, tmp_path):
     """Image files dropped in the tray are added, without being used"""
+    # GIVEN: Two images from another program
     mime_data = QtCore.QMimeData()
     mime_data.setUrls([QtCore.QUrl.fromLocalFile(str(_picture(tmp_path / name, color)))
                        for name, color in (('a.png', '#00ff00'), ('b.png', '#ff0000'))])
     editor.background_tray.set_collapsed(False)
+
+    # WHEN: They are dropped in the tray
     assert _drag(editor.background_tray.media_list, QtCore.QPoint(20, 20), mime_data)
+
+    # THEN: Both are there, and no slide has them
     assert list_media() == ['image:a.png', 'image:b.png'] and _backgrounds(editor) == [None] * 4
 
 
 def test_menu(editor):
     """The menu offers all that dragging does, for the background selected in the tray"""
+    # GIVEN: The menu of a slide
     def texts():
         menu = editor.create_background_menu(1)
         return {action.text(): action for action in menu.actions() if action.text()}
+
+    # THEN: Without a background in the tray that is selected, there is nothing to use
     assert 'This Slide Only' not in texts() and not texts()["Use the Theme's Background"].isEnabled()
+
+    # WHEN: One is selected
     editor.background_tray.select(editor.background_tray.color_list.item(2).data(QtCore.Qt.UserRole))
+
+    # THEN: It can be used for all that dragging can
     actions = texts()
     assert list(actions)[1:6] == ['This Slide Only', 'This Slide and Those After', 'This Slide and Those Before',
                                   'All of Verse 1', 'All Slides']
+
+    # WHEN: It is used for the section
     actions['All of Verse 1'].trigger()
+
+    # THEN: Its slides have it
     assert [background is not None for background in _backgrounds(editor)] == [True, True, False, False]
+
+    # WHEN: The slide goes back to the theme's
     texts()["Use the Theme's Background"].trigger()
+
+    # THEN: Only that slide does
     assert [background is not None for background in _backgrounds(editor)] == [True, False, False, False]
 
 
 def test_double_click_in_the_tray(editor):
+    # GIVEN: The colours in the tray
     tray_list = editor.background_tray.color_list
+
+    # WHEN: One is double-clicked
     tray_list.itemDoubleClicked.emit(tray_list.item(1))
+
+    # THEN: All slides have it
     assert len(set(_backgrounds(editor))) == 1 and _backgrounds(editor)[0]
 
 
 def test_tray_is_collapsed(editor, qtbot):
     """Only the button to show the backgrounds is there, until it is clicked. It is collapsed each time"""
+    # GIVEN: The tray
     tray = editor.background_tray
     height = tray.height()
+
+    # THEN: Only its button is there
     assert tray.is_collapsed and tray.pages.isHidden() and not tray.page_button(tray.media_list).isVisible()
+
+    # WHEN: The button is clicked
     tray.collapse_button.click()
     QtWidgets.QApplication.processEvents()
+
+    # THEN: The backgrounds are there, without empty space under them
     assert not tray.is_collapsed and tray.media_list.isVisible() and tray.page_button(tray.media_list).isVisible()
     # Without empty space under the list
     qtbot.waitUntil(lambda: tray.height() == height + tray.layout().spacing() + tray.media_list.height())
+
+    # WHEN: It is clicked again
     tray.collapse_button.click()
+
+    # THEN: Only the button is there
     assert tray.is_collapsed
     qtbot.waitUntil(lambda: tray.height() == height)
     assert not tray.page_switch.isVisible()
+
+    # WHEN: The colours are chosen, and the editor is shown again
     tray.collapse_button.click()
     tray.page_button(tray.color_list).click()
     assert tray.pages.currentWidget() is tray.color_list
     editor.show_editor()
+
+    # THEN: The tray is closed
     assert tray.is_collapsed
 
 
@@ -295,23 +412,36 @@ def test_tray_is_collapsed(editor, qtbot):
 ])
 def test_add_item(editor, tmp_path, name, dialog, function, chosen, expected):
     """The first item of each page adds one, by mouse and keyboard, and is not a background itself"""
+    # GIVEN: A page of the tray
     tray, tray_list = editor.background_tray, getattr(editor.background_tray, name)
     chosen = chosen or ([str(_picture(tmp_path / 'a.png'))], '')
     tray.set_collapsed(False)
     tray.page_button(tray_list).click()
     QtWidgets.QApplication.processEvents()
+
+    # WHEN: Its first item is clicked, and something is chosen
     with patch.object(dialog, function, return_value=chosen) as mocked:
         position = tray_list.visualItemRect(tray_list.item(0)).center()
         QtTest.QTest.mouseClick(tray_list.viewport(), QtCore.Qt.LeftButton, pos=position)
         QtWidgets.QApplication.processEvents()
+
+        # THEN: It is in the tray, and selected
         mocked.assert_called_once()
         assert tray.selected() == expected and tray_list.item(0).text() == 'Add...'
+
+        # WHEN: The first item is chosen with the keys
         tray_list.setCurrentRow(0)
         assert tray.selected() is None
         QtTest.QTest.keyClick(tray_list, QtCore.Qt.Key_Return)
         QtWidgets.QApplication.processEvents()
+
+        # THEN: It asks again
         assert mocked.call_count == 2
+
+    # WHEN: The first item is double-clicked
     tray_list.itemDoubleClicked.emit(tray_list.item(0))
+
+    # THEN: No slide gets a background, as it is none
     assert _backgrounds(editor) == [None] * 4
 
 
@@ -321,18 +451,33 @@ def _action(menu, text):
 
 def test_remove_from_all_slides(editor):
     """The menus of a background and of a slide take it off all slides that have it, in one step for undo"""
+    # GIVEN: A colour that no slide has
     tray_list = editor.background_tray.color_list
     item, other = tray_list.item(1), tray_list.item(2).data(QtCore.Qt.UserRole)
     color = item.data(QtCore.Qt.UserRole)
+
+    # THEN: It cannot be removed from the slides
     assert not _action(editor.create_tray_menu(tray_list, item), 'Remove from Slides').isEnabled()
+
+    # WHEN: Two slides have it, and it is removed in the menu of the tray
     for row, background in enumerate((color, other, color)):
         editor.set_slide_background(row, ONLY, background)
     _action(editor.create_tray_menu(tray_list, item), 'Remove from Slides').trigger()
+
+    # THEN: Both are without it, and another slide still has its own
     assert _backgrounds(editor) == [None, other, None, None]
+
+    # WHEN: That is undone
     editor.text_edit.undo()
+
+    # THEN: Both have it again
     assert _backgrounds(editor) == [color, other, color, None]
+
+    # WHEN: It is removed in the menu of a slide
     text = 'Remove "{name}" from All Slides'.format(name=background_name(color))
     _action(editor.create_background_menu(2), text).trigger()
+
+    # THEN: Both are without it, and the menu does not offer it any more
     assert _backgrounds(editor) == [None, other, None, None]
     assert text not in [action.text() for action in editor.create_background_menu(2).actions()]
 
@@ -347,6 +492,7 @@ def _select(tray_list, *rows):
 
 def test_remove_several_files(editor, tmp_path):
     """The files that are selected are removed together, after one question"""
+    # GIVEN: Three images that are used, of which two are selected
     tray_list = editor.background_tray.media_list
     editor.background_tray.set_collapsed(False)
     editor.add_files([_picture(tmp_path / (name + '.png'), color)
@@ -356,42 +502,70 @@ def test_remove_several_files(editor, tmp_path):
         editor.set_slide_background(row, ONLY, 'image:{name}.png'.format(name=name))
     _select(tray_list, 1, 3)
     assert tray_list.all_selected() == ['image:a.png', 'image:c.png'] and tray_list.selected() is None
+
+    # WHEN: The menu of the third opens
     # One that is not selected is on its own
     menu = editor.create_tray_menu(tray_list, tray_list.item(2))
+
+    # THEN: It is only for that one
     assert 'Use for All Slides' in [action.text() for action in menu.actions()]
+
+    # WHEN: The menu of one that is selected opens
     menu = editor.create_tray_menu(tray_list, tray_list.item(3))
+
+    # THEN: It is for both, with what can be done to several
     assert [action.text() for action in menu.actions() if action.text()] == [
         'Remove from Slides', 'Delete']
+
+    # WHEN: They are removed from the slides
     _action(menu, 'Remove from Slides').trigger()
+
+    # THEN: Only the third is still used
     assert _backgrounds(editor) == [None, 'image:b.png', None, None]
+
+    # WHEN: They are deleted
     with patch.object(QtWidgets.QMessageBox, 'question', return_value=QtWidgets.QMessageBox.Yes) as question:
         _action(menu, 'Delete').trigger()
         question.assert_called_once()
+
+    # THEN: There was one question, which names both, and only the third is left
     assert list_media() == ['image:b.png'] and 'a, c' in question.call_args[0][2]
 
 
 def test_remove_several_colors(editor, settings):
     """Only the user's own colours can be removed. OpenLP's stay when they are selected too"""
+    # GIVEN: Colours of the user, and those that are always there
     tray_list = editor.background_tray.color_list
     editor.background_tray.set_collapsed(False)
     editor.background_tray.page_button(tray_list).click()
     editor._set_own_colors(['#111111', '#222222', '#333333'])
     editor.resize(1800, 600)
     QtWidgets.QApplication.processEvents()
+
+    # THEN: The last cannot be deleted
     assert not _action(editor.create_tray_menu(tray_list, tray_list.item(1)), 'Delete').isEnabled()
+
+    # WHEN: Some of both are selected and deleted
     count = tray_list.count()
     _select(tray_list, 1, count - 3, count - 1)
     _action(editor.create_tray_menu(tray_list, tray_list.item(1)), 'Delete').trigger()
+
+    # THEN: Only those of the user are gone
     assert settings.value('interactive_editor/background colours') == ['#222222'] and tray_list.count() == count - 2
 
 
 def test_drag_with_several_selected(editor):
     """The one that is dragged is used"""
+    # GIVEN: Three colours that are selected, of which one is dragged
     tray_list = editor.background_tray.color_list
     for row in (1, 2, 3):
         tray_list.item(row).setSelected(True)
     tray_list.setCurrentRow(2, QtCore.QItemSelectionModel.NoUpdate)
+
+    # WHEN: They are dropped on a slide
     assert _drag(editor.slide_list.list, _slide_rect(editor, 0).center(), tray_list.mimeData(tray_list.selectedItems()))
+
+    # THEN: It has the one that was dragged
     assert _backgrounds(editor)[0] == tray_list.item(2).data(QtCore.Qt.UserRole)
 
 
@@ -443,22 +617,38 @@ def _names(tray_list):
 
 def test_libraries(editor, libraries):
     """What is in OpenLP's libraries is there to choose from, except what is gone or is no picture"""
+    # GIVEN: OpenLP's libraries, with files that are gone or are no picture
+    # WHEN: The images are opened
     images = _open_library(editor, IMAGE)
+
+    # THEN: Only those that can be used are there
     assert _names(images) == ['beach', 'Hill']
+
+    # WHEN: Their pictures are made
     # The small picture that OpenLP has is used, or else the image
     colors = []
     for row in range(2):
         images.make_picture(images.item(row))
         colors.append(images.item(row).icon().pixmap(80, 45).toImage().pixelColor(40, 20).name())
+
+    # THEN: OpenLP's small picture is used when it has one
     assert colors == ['#0000ff', '#ff0000']
+
+    # WHEN: The videos are opened
+    # THEN: They are there, and nothing is copied yet
     assert _names(_open_library(editor, VIDEO)) == ['▶ Sea'] and list_media() == []
 
 
 def test_library_is_only_there_with_its_plugin(editor, libraries):
+    # GIVEN: The tray at the images of OpenLP
     tray = editor.background_tray
     _open_library(editor, IMAGE)
+
+    # WHEN: The Images plugin is switched off
     libraries['images'].is_active.return_value = False
     editor.show_tray()
+
+    # THEN: Their page is gone, and that of the videos is not
     assert tray.page_button(tray.library_lists[IMAGE]).isHidden() and tray.pages.currentWidget() is tray.media_list
     assert not tray.page_button(tray.library_lists[VIDEO]).isHidden()
 
@@ -466,7 +656,10 @@ def test_library_is_only_there_with_its_plugin(editor, libraries):
 @pytest.mark.parametrize('use', ['drop', 'lyrics', 'double-click', 'menu'])
 def test_use_from_the_library(editor, libraries, use):
     """A file in a library is copied to the user's backgrounds when it is used, and the page stays the same"""
+    # GIVEN: The tray at the images of OpenLP
     images = _open_library(editor, IMAGE)
+
+    # WHEN: One is used in one of the ways
     if use == 'drop':
         assert _drag(editor.slide_list.list, _slide_rect(editor, 0).center(), images.mimeData([images.item(1)]))
     elif use == 'lyrics':
@@ -479,6 +672,8 @@ def test_use_from_the_library(editor, libraries, use):
         images.setCurrentRow(1)
         menu = editor.create_background_menu(0)
         next(action for action in menu.actions() if action.text() == 'This Slide Only').trigger()
+
+    # THEN: The slides have a copy of it, and the page stays open
     green = 'image:Hill.png'
     assert _backgrounds(editor) == ([green] * 4 if use == 'double-click' else [green, None, None, None])
     assert list_media() == [green] and editor.background_tray.media_list.count() == 2
@@ -487,37 +682,57 @@ def test_use_from_the_library(editor, libraries, use):
 
 def test_remove_a_library_file_from_all_slides(editor, libraries, tmp_path):
     """Slides have the copy of a file in the library, which can have another name"""
+    # GIVEN: An image of OpenLP with the name of one that the user has, both used
     images = _open_library(editor, IMAGE)
     editor.add_files([_picture(tmp_path / 'Hill.png', '#123456')])
     editor.set_slide_background(1, ONLY, 'image:Hill.png')
     editor.set_slide_background(0, ONLY, images.item(1).data(QtCore.Qt.UserRole))
     assert _backgrounds(editor)[:2] == ['image:Hill (2).png', 'image:Hill.png']
+
+    # WHEN: That of OpenLP is removed from all slides
     _action(editor.create_tray_menu(images, images.item(1)), 'Remove from Slides').trigger()
+
+    # THEN: The user's own is still used
     assert _backgrounds(editor) == [None, 'image:Hill.png', None, None]
+
+    # THEN: One that is not used cannot be removed
     assert not _action(editor.create_tray_menu(images, images.item(0)), 'Remove from Slides').isEnabled()
 
 
 def test_library_video(editor, libraries, qtbot):
     """One that cannot be played is not used. One that was used before has a picture"""
+    # GIVEN: A video of OpenLP
     videos = _open_library(editor, VIDEO)
+
+    # WHEN: It is used, but cannot be played
     with patch('interactiveeditor.lib.slidegrid.make_stills', return_value=False), \
             patch('interactiveeditor.lib.slideeditor.critical_error_message_box') as message:
         videos.itemDoubleClicked.emit(videos.item(0))
         qtbot.waitUntil(lambda: message.called)
+
+    # THEN: There is a message, and no slide has it
     assert _backgrounds(editor) == [None] * 4 and list_library(VIDEO)[0].picture is None
 
+    # WHEN: It is used, and can be played
     def make_stills(source, first, still):
         return bool(_picture(first) and _picture(still))
     with patch('interactiveeditor.lib.slidegrid.make_stills', make_stills):
         videos.itemDoubleClicked.emit(videos.item(0))
+
+    # THEN: All slides have it, and it has a picture
     assert _backgrounds(editor) == ['video:Sea.mp4'] * 4 and list_library(VIDEO)[0].picture.is_file()
 
 
 def test_own_colors(editor, settings):
     """A colour the user chose stays in the tray"""
+    # GIVEN: The colours in the tray
     count = editor.background_tray.color_list.count()
+
+    # WHEN: The user chooses another one, twice
     with patch.object(QtWidgets.QColorDialog, 'getColor', return_value=QtGui.QColor('#123456')):
         assert editor.choose_color() == editor.choose_color() == 'color:#123456'
+
+    # THEN: It is there once, and is remembered
     assert editor.background_tray.color_list.count() == count + 1
     assert editor.background_tray.selected() == 'color:#123456'
     assert settings.value('interactive_editor/background colours') == ['#123456']
@@ -525,43 +740,61 @@ def test_own_colors(editor, settings):
 
 def test_delete_file(editor, tmp_path):
     """An image is only removed when the user agrees. Its slides show the theme's background"""
+    # GIVEN: An image that a slide has
     background = editor.add_files([_picture(tmp_path / 'a.png')])
     editor.set_slide_background(0, ONLY, background)
+
+    # WHEN: The user deletes it, and says no or yes
     for answer, images in ((QtWidgets.QMessageBox.No, [background]), (QtWidgets.QMessageBox.Yes, [])):
         with patch.object(QtWidgets.QMessageBox, 'question', return_value=answer):
             editor.delete_files([background])
+
+        # THEN: It is only gone after a yes
         assert list_media() == images
+
+    # THEN: The slide shows the theme's background
     image = editor.slide_list.list.thumbnail(0, QtCore.QSize(160, 90)).toImage()
     assert image.pixelColor(150, 85) == QtGui.QColor('#000000')
 
 
 def test_columns_follow_the_width(editor, qtbot):
     """The slides fill the width, with more next to each other in a wider window"""
+    # GIVEN: A grid with two slides next to each other
     def columns():
         return len({_slide_rect(editor, row).left() for row in range(4) if _slide_rect(editor, row).top() ==
                     _slide_rect(editor, 0).top()})
     assert columns() == 2
+
+    # WHEN: The window is made wider
     editor.resize(1800, 600)
+
+    # THEN: There are four
     qtbot.waitUntil(lambda: columns() == 4)
 
 
 def test_only_changed_slides_are_drawn_again(editor):
+    # GIVEN: A grid of which all slides were drawn
     grid = editor.slide_list.list
     with patch('interactiveeditor.lib.slidegrid.render_thumbnail', return_value=QtGui.QPixmap(4, 4)) as mocked_render:
         grid.forget_thumbnails()
         size = QtCore.QSize(160, 90)
         for row in range(4):
             grid.thumbnail(row, size)
+
+        # WHEN: The text of one changes
         editor.text_edit.document().find('Three').insertText('Changed')
         editor.refresh_slides()
         mocked_render.reset_mock()
         for row in range(4):
             grid.thumbnail(row, size)
+
+        # THEN: Only that one is drawn again
         mocked_render.assert_called_once()
 
 
 def test_thumbnail_shows_formatting_and_outline(settings):
     """Text has the colours of its formatting tags and of the theme"""
+    # GIVEN: A theme with white text on blue
     FormattingTags.load_tags()
     theme = Theme()
     theme.background_type, theme.background_color = 'solid', '#0000ff'
@@ -570,19 +803,30 @@ def test_thumbnail_shows_formatting_and_outline(settings):
     def colors(text):
         image = render_thumbnail(EditorSlide('v1', [1], text, False), theme, QtCore.QSize(320, 180), 1080).toImage()
         return {image.pixelColor(x, y).name() for x in range(320) for y in range(180)}
+
+    # THEN: The text has the colour of the theme, or that of its tag
     assert '#ffffff' in colors('MMM') and '#ff0000' not in colors('MMM')
     assert '#ff0000' in colors('{r}MMM{/r}') and '#ffffff' not in colors('{r}MMM{/r}')
+
+    # WHEN: The theme has an outline
     theme.font_main_outline, theme.font_main_outline_color, theme.font_main_outline_size = True, '#00ff00', 10
+
+    # THEN: The text has it
     assert {'#00ff00', '#ffffff'} <= colors('MMM')
 
 
 def test_custom_slides(settings):
     """Custom slides have backgrounds too, also empty ones"""
+    # GIVEN: Custom slides, of which an empty one has a background
     editor = CustomEditorWidget()
     editor.set_slides(['One\n\ntwo', '', 'Three'])
     editor.set_backgrounds([None, BLUE, None])
     editor.refresh_slides()
+
+    # WHEN: Another one gets a background
     editor.set_slide_background(2, ONLY, RED)
+
+    # THEN: Both have their own, and there are no sections to choose
     assert [(part.label, part.background) for part in editor.get_parts()] == [('', None), ('', BLUE), ('', RED)]
     assert 'All of' not in ' '.join(action.text() for action in editor.create_background_menu(0).actions())
     editor.cleanup()
@@ -590,9 +834,14 @@ def test_custom_slides(settings):
 
 def test_preview_link_gets_backgrounds(editor):
     """The form passes them on to the Preview panel"""
+    # GIVEN: Someone who listens for the preview
     received = MagicMock()
     editor.interactiveDataChanged.connect(received)
+
+    # WHEN: A slide gets a background
     editor.set_slide_background(0, ONLY, RED)
+
+    # THEN: They are told
     received.assert_called_once()
 
 
@@ -608,52 +857,91 @@ def current_view(editor, qtbot):
 
 def test_view_of_the_current_slide(current_view, settings):
     """It has the slide of the cursor, as large as fits, with the others in a row under it. The choice is remembered"""
+    # GIVEN: The view of the current slide
     editor, grid = current_view, current_view.slide_list
+
+    # THEN: That is remembered
     assert settings.value('interactive_editor/slide view') == CURRENT_SLIDE
+
+    # WHEN: The cursor goes to another slide
     for word, row in (('Four', 3), ('lines', 1)):
         editor.text_edit.setTextCursor(editor.text_edit.document().find(word))
+
+        # THEN: It is the large one, and as large as fits
         assert grid.current_list.slides == [grid.list.slides[row]] and grid.list.currentRow() == row
     large = grid.current_list.itemDelegate().slide_rect(grid.current_list.visualItemRect(grid.current_list.item(0)))
     assert grid.current_list.viewport().rect().contains(large)
     assert large.width() / large.height() == pytest.approx(editor.ratio, abs=.02)
     assert large.width() > grid.width() * .8 or large.height() > grid.current_list.height() * .9
+
+    # THEN: The others are in one row
     assert len({_slide_rect(editor, slide).top() for slide in range(4)}) == 1 and _slide_rect(editor, 0).width() < 140
+
+    # WHEN: The user goes back to all slides
     editor.grab()
     grid.view_buttons[ALL_SLIDES].click()
+
+    # THEN: They are in the grid again, and that is remembered
     assert grid.current_list.isHidden() and settings.value('interactive_editor/slide view') == ALL_SLIDES
     assert _slide_rect(editor, 0).width() > 200
 
 
 def test_view_is_restored(editor, settings):
+    # GIVEN: The view of the current slide was used last
     settings.setValue('interactive_editor/slide view', CURRENT_SLIDE)
+
+    # WHEN: The editor is shown
     editor.show_editor()
+
+    # THEN: It is in that view
     assert editor.slide_list.view == CURRENT_SLIDE and editor.slide_list.view_buttons[CURRENT_SLIDE].isChecked()
 
 
 def test_backgrounds_in_the_current_view(current_view):
     """What is done to the large slide is for the current one, and the small ones can be dropped on too"""
+    # GIVEN: The view of the current slide, at the third one
     editor, large_list = current_view, current_view.slide_list.current_list
     editor.text_edit.setTextCursor(editor.text_edit.document().find('Three'))
     delegate = large_list.itemDelegate()
     cell = large_list.visualItemRect(large_list.item(0))
+
+    # WHEN: A background is dropped on the large slide
     assert _drag(large_list, delegate.slide_rect(cell).center(), _tray_mime(editor))
+
+    # THEN: The third has it
     background = _backgrounds(editor)[2]
     assert background and _backgrounds(editor) == [None, None, background, None]
     assert large_list.slides[0].background == background
+
+    # WHEN: Its cross is clicked
     cross = delegate.remove_rect(cell, background_name(background))
     QtTest.QTest.mouseClick(large_list.viewport(), QtCore.Qt.LeftButton, pos=cross.center())
+
+    # THEN: It is gone
     assert _backgrounds(editor) == [None] * 4 and large_list.slides[0].background is None
+
+    # WHEN: A background is dropped on a small slide
     assert _drag(editor.slide_list.list, _slide_rect(editor, 0).center(), _tray_mime(editor))
+
+    # THEN: That one has it
     assert _backgrounds(editor)[0]
+
+    # WHEN: Another small one is clicked, where a large one has its button
     # There are no buttons on the small ones: a click anywhere goes to the slide
     QtTest.QTest.mouseClick(editor.slide_list.list.viewport(), QtCore.Qt.LeftButton,
                             pos=_slide_rect(editor, 1).bottomLeft() + QtCore.QPoint(8, -8))
+
+    # THEN: The cursor goes to it
     assert editor.text_edit.textCursor().block().text() == 'Two'
 
 
 def test_no_text_in_the_current_view(current_view):
+    # GIVEN: The view of the current slide
+    # WHEN: There is no text left
     current_view.text_edit.setPlainText('')
     current_view.refresh_slides()
+
+    # THEN: There is no slide either
     assert current_view.slide_list.current_list.count() == 0
 
 
@@ -661,14 +949,21 @@ def test_no_text_in_the_current_view(current_view):
 
 def test_uppercase_songs(editor, settings):
     """With OpenLP's setting on, songs are shown and paged in capitals. What was typed does not change"""
+    # GIVEN: Lyrics in small letters
     renderer = MagicMock()
     renderer.format_slide.side_effect = lambda text, item: ['<br>'.join(text.split('\n'))]
     Registry().register('renderer', renderer)
     editor.refresh_slides()
+
+    # THEN: They are shown so
     assert editor.slide_list.list.slides[0].slide.text == 'One'
+
+    # WHEN: OpenLP's setting to show songs in capitals is turned on
     settings.setValue('songs/uppercase songs', True)
     renderer.format_slide.reset_mock()
     editor.refresh_slides()
+
+    # THEN: They are divided and shown in capitals, and the lyrics are the same
     assert renderer.format_slide.call_args_list[1][0][0] == '{uc}Two\nlines{/uc}'
     assert [slide.slide.text for slide in editor.slide_list.list.slides][:2] == ['{uc}One{/uc}', '{uc}Two\nlines{/uc}']
     assert editor._slides[0].text == 'One' and editor.get_verses()[0] == ('v1', 'One\n[--}{--]\nTwo\nlines')
@@ -676,28 +971,42 @@ def test_uppercase_songs(editor, settings):
 
 
 def test_uppercase_is_drawn(settings):
+    # GIVEN: A slide with the tag for capitals
     FormattingTags.load_tags()
     size = QtCore.QSize(320, 180)
 
     def image(text):
         return render_thumbnail(EditorSlide('v1', [1], text, False), Theme(), size, 1080).toImage()
+
+    # WHEN: It is drawn
+    # THEN: It is the same as one that is typed in capitals
     assert image('{uc}grace{/uc}') == image('GRACE') != image('grace')
 
 
 def test_uppercase_is_not_for_custom_slides(settings):
+    # GIVEN: OpenLP's setting to show songs in capitals
     settings.setValue('songs/uppercase songs', True)
+
+    # WHEN: Custom slides are shown
     editor = CustomEditorWidget()
     editor.set_slides(['One'])
     editor.refresh_slides()
+
+    # THEN: They are not in capitals
     assert editor.slide_list.list.slides[0].slide.text == 'One'
     editor.cleanup()
 
 
 def test_long_text_starts_at_the_top(settings):
     """Text that does not fit is cut off at the bottom only, as on OpenLP's page"""
+    # GIVEN: A text that is too long for a slide
     theme, size = Theme(), QtCore.QSize(320, 180)
     theme.font_main_size = 100
     pictures = []
+
+    # WHEN: It is drawn at the top, the middle and the bottom
     for theme.display_vertical_align in (0, 1, 2):
         pictures.append(render_thumbnail(EditorSlide('v1', [1], '\n'.join('MMMMMMMMMMMM'), False), theme, size, 1080))
+
+    # THEN: It starts at the top each time
     assert pictures[0].toImage() == pictures[1].toImage() == pictures[2].toImage()

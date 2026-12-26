@@ -65,12 +65,20 @@ def _marked(editor):
 ])
 def test_round_trip(editor, texts):
     """Slides that are not edited are saved exactly as they were, with their empty lines"""
+    # GIVEN: Custom slides, some with empty lines
     editor.set_slides(texts)
+
+    # WHEN: They are read from the editor
+    # THEN: They are the same
     assert editor.get_slides() == texts
 
 
 def test_unclosed_tag_stays_in_its_slide(editor):
+    # GIVEN: A slide with formatting that is not closed
     editor.set_slides(['{st}bold', 'normal'])
+
+    # WHEN: The slides are read from the editor
+    # THEN: It is closed in its own slide
     assert editor.get_slides() == ['{st}bold{/st}', 'normal']
 
 
@@ -79,22 +87,35 @@ def test_unclosed_tag_stays_in_its_slide(editor):
     ('[---]\nOne\n[---]', ['One']), ('One\n[===]\n[---]', ['One', '']), ('', [''])])
 def test_splits_that_split_nothing(editor, text, slides):
     """A slide has at least a line, and an optional split is only kept between text"""
+    # GIVEN: Splits with nothing on one side
     editor.text_edit.setPlainText(text)
+
+    # WHEN: The slides are read
+    # THEN: There is no slide without a line, and no optional split without text around it
     assert editor.get_slides() == slides
     assert [slide.text for slide in editor.build_slides()] == slides
 
 
 def test_formatted_split(editor):
     """Formatting applied to all text does not end up in the splits"""
+    # GIVEN: Two slides, one with an optional split
     editor.set_slides(['One\n[---]\ntwo', 'Three'])
+
+    # WHEN: All text is made bold
     editor.text_edit.selectAll()
     editor.toggle_formatting('st')
+
+    # THEN: The splits are still splits
     assert editor.get_slides() == ['{st}One{/st}\n[---]\n{st}two{/st}', '{st}Three{/st}']
 
 
 def test_find_splits(editor):
     """The splits are numbered by the slide after them; empty lines are none"""
+    # GIVEN: A text with both kinds of splits
     editor.text_edit.setPlainText('One\n\ntwo\n[===]\nThree\n[---]\nfour\n[===]\nFive')
+
+    # WHEN: They are looked for
+    # THEN: Each forced one has the number of the slide after it
     assert editor.text_edit.find_splits() == {
         3: SlideSplit(FORCED, 2), 5: SlideSplit(OPTIONAL, None), 7: SlideSplit(FORCED, 3)}
 
@@ -116,8 +137,13 @@ def test_find_splits(editor):
     ('|', '\n[===]\n|'),
 ])
 def test_insert_slide_split(editor, before, after):
+    # GIVEN: A text with the cursor somewhere in it
     _put_cursor(editor, before)
+
+    # WHEN: A slide is split
     editor.insert_slide_split()
+
+    # THEN: The split and the cursor are where they should be
     assert _marked(editor) == after
 
 
@@ -134,15 +160,25 @@ def test_insert_slide_split(editor, before, after):
     ('One\n[---]\n|two', 'One\n[---]\n|two'),
 ])
 def test_insert_optional_split(editor, before, after):
+    # GIVEN: A text with the cursor somewhere in it
     _put_cursor(editor, before)
+
+    # WHEN: An optional split is added
     editor.insert_optional_split()
+
+    # THEN: The split and the cursor are where they should be
     assert _marked(editor) == after
 
 
 def test_insert_is_one_undo_step(editor):
+    # GIVEN: A text to which a split was added
     _put_cursor(editor, 'One\n\n|two')
     editor.insert_slide_split()
+
+    # WHEN: That is undone
     editor.text_edit.undo()
+
+    # THEN: The text is as before
     assert editor.text_edit.toPlainText() == 'One\n\ntwo'
 
 
@@ -157,23 +193,38 @@ def test_insert_is_one_undo_step(editor):
     ('One|', QtCore.Qt.Key_X, 'Onex|'),
 ])
 def test_keys_never_break_up_a_split(editor, qtbot, before, key, after):
+    # GIVEN: The cursor next to a split or in it
     _put_cursor(editor, before)
+
+    # WHEN: A key is pressed
     qtbot.keyClick(editor.text_edit, key)
+
+    # THEN: The split is whole, or gone
     assert _marked(editor) == after
 
 
 def test_paste_on_a_split(editor):
+    # GIVEN: The cursor in a split
     _put_cursor(editor, 'One\n[=|==]\ntwo')
+
+    # WHEN: Text is pasted
     data = QtCore.QMimeData()
     data.setText('{st}new{/st} ')
     editor.text_edit.insertFromMimeData(data)
+
+    # THEN: It is on the slide after it
     assert editor.get_slides() == ['One', '{st}new{/st} two']
 
 
 def test_split_lines_are_hidden(editor):
     """The marker is drawn as a rule, so its text is transparent"""
+    # GIVEN: A text with a split
     editor.text_edit.setPlainText('One\n[===]\ntwo')
+
+    # WHEN: It is drawn
     editor.text_edit.highlighter.rehighlight()
+
+    # THEN: The text of the split cannot be seen
     ranges = editor.text_edit.document().findBlockByNumber(1).layout().formats()
     assert ranges and ranges[0].format.foreground().color().alpha() == 0
 
@@ -185,6 +236,9 @@ def _build(editor, text, pages):
 
 
 def test_slides_keep_empty_lines(editor):
+    # GIVEN: Slides with empty lines, and an empty slide
+    # WHEN: They are made
+    # THEN: The empty lines are still there, and so is the empty slide
     assert _build(editor, 'One\n\ntwo\n[===]\n\n[===]\nThree', {}) == [
         ('1', [0, 1, 2], 'One\n\ntwo', False), ('2', [4], '', False), ('3', [6], 'Three', False)]
 
@@ -197,21 +251,37 @@ def test_slides_keep_empty_lines(editor):
     (['a', 'b'], [([0, 1, 2, 3, 4, 5], 'a\n\n\nb\nc\n')]),
 ])
 def test_page_break_at_empty_lines(editor, pages, slides):
+    # GIVEN: A text that OpenLP makes more slides of, at an empty line
     text = 'a\n\n\nb\nc\n'
+
+    # WHEN: The slides are made
+    # THEN: Each knows its own lines
     assert _build(editor, text, {text: pages}) == [('1', blocks, shown, True) for blocks, shown in slides]
 
 
 def test_cursor_and_slides(editor):
     """The preview shows the slide the cursor is in, and clicking a slide goes to it"""
+    # GIVEN: Two slides
     editor.set_slides(['One\n\ntwo', 'Three'])
     editor.refresh_slides()
+
+    # THEN: Each line belongs to one of them
     assert [editor.slide_at(number) for number in range(5)] == [0, 0, 0, 0, 1]
+
+    # WHEN: The second is clicked
     editor._on_slide_clicked(1)
+
+    # THEN: The cursor is there
     assert editor.text_edit.textCursor().block().text() == 'Three' and editor.current_slide_index() == 1
 
 
 def test_rules_are_painted(editor):
     """Painting the rules works for all kinds of splits"""
+    # GIVEN: A text with every kind of split
     editor.text_edit.setPlainText('[===]\nOne\n[---]\ntwo\n[===]\n[===]')
+
+    # WHEN: It is drawn
     editor.resize(600, 300)
+
+    # THEN: There is a picture
     assert not QtGui.QPixmap(editor.text_edit.grab()).isNull()

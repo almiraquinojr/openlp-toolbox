@@ -58,9 +58,12 @@ def edited_page(client, new_xml, old_xml=FIRST, **push):
 
 
 def test_edit_shows_the_changed_words(client):
+    # GIVEN: A song of which a line and the verse order are edited
+    # WHEN: The changes page is opened
     text = edited_page(client, lyrics(('v1', 'Amazing grace|That saved a wretch like me'), ('v2', 'I once was lost'),
                                       order='v1 v2 v1'))
 
+    # THEN: It marks the words that changed, and leaves out the verse that did not
     assert '</strong> edited 1 song ' in text
     assert 'Verse 1, line 2' in text and 'Verse 1, Verse order' in text
     assert 'That saved a <del>soul</del> <ins>wretch</ins> like me' in text
@@ -69,9 +72,12 @@ def test_edit_shows_the_changed_words(client):
 
 
 def test_edit_shows_title_authors_and_whole_verses(client):
+    # GIVEN: A song with another title and author, a verse less and a chorus more
+    # WHEN: The changes page is opened
     text = edited_page(client, lyrics(('v1', 'Amazing grace|That saved a soul like me'), ('c', 'My chains are gone'),
                                       order='v1 v2', author='J. Newton'), title='Amazing Grace (new)')
 
+    # THEN: It names each of them
     assert 'Amazing Grace <ins>(new)</ins>' in text
     assert '<del>John</del> <ins>J.</ins> Newton' in text
     assert 'Chorus, added' in text and '<ins>My chains are gone</ins>' in text
@@ -79,42 +85,57 @@ def test_edit_shows_title_authors_and_whole_verses(client):
 
 
 def test_rewritten_line_is_shown_whole(client):
+    # GIVEN: A song with a line that is written anew
+    # WHEN: The changes page is opened
     text = edited_page(client, lyrics(('v1', 'Amazing grace|Something else entirely'), ('v2', 'I once was lost'),
                                       order='v1 v2'))
 
+    # THEN: The old and new line are whole, without marks within them
     assert '<p><del>That saved a soul like me</del></p><p><ins>Something else entirely</ins></p>' in text
 
 
 def test_edit_of_other_details_says_so(client):
+    # GIVEN: A song of which only the copyright is edited
+    # WHEN: The changes page is opened
     text = edited_page(client, FIRST.replace('</properties>', '<copyright>Public</copyright></properties>'))
 
+    # THEN: It says that other details changed, without lyrics
     assert 'Other details changed' in text and 'class="edits"' not in text
 
 
 @pytest.mark.parametrize('bad', ['<song', '<!DOCTYPE song [<!ENTITY a "b">]><song>&a;</song>', 'x' * 200_001])
 def test_lyrics_that_cannot_be_compared(client, bad):
+    # GIVEN: A song with lyrics that are no XML
+    # WHEN: The changes page is opened
     text = edited_page(client, bad)
 
+    # THEN: It says that they cannot be compared
     assert 'The lyrics can&#x27;t be compared' in text
 
 
 def test_song_text_is_escaped(client):
+    # GIVEN: A song and a computer with HTML in their names and texts
+    # WHEN: The changes page is opened
     text = edited_page(client, lyrics(('v1', '&lt;script&gt;x()&lt;/script&gt;'), ('&lt;i&gt;', 'y')),
                        title='<b>title', instance='<u>PC')
 
+    # THEN: The HTML is shown as text
     assert '<script>x' not in text and '&lt;script&gt;x()' in text
     assert '<b>title' not in text and '<u>PC' not in text and '<i>' not in text
 
 
 def test_add_delete_restore_and_conflict(client):
+    # GIVEN: A song that was added, deleted, restored, and then edited from an old version
     song_uuid = str(uuid.uuid4())
     _push(client, song_uuid, xml=FIRST)
     _push(client, song_uuid, base=1, deleted=True)
     _push(client, song_uuid, base=2, xml=FIRST)
     _push(client, song_uuid, base=1, title='Mine', xml=FIRST)
 
+    # WHEN: The changes page is opened
     text = page(client)
 
+    # THEN: It has all four, the newest first, and the one that was refused is not shown
     assert re.findall(r'</strong> (.*?) <span', text) == ['had a conflict on 1 song', 'restored 1 song',
                                                           'deleted 1 song', 'added 1 song']
     assert '2 verses' in text and 'Not stored' in text
@@ -122,17 +143,21 @@ def test_add_delete_restore_and_conflict(client):
 
 
 def test_history_keeps_both_versions(client):
+    # GIVEN: A song that was added and edited
     edited = FIRST.replace('soul', 'wretch')
     edited_page(client, edited, title='New title')
 
+    # WHEN: The history is read from the database
     rows = client.server.connect().execute('SELECT * FROM song_history ORDER BY id').fetchall()
 
+    # THEN: It has the titles and lyrics from before and after each push
     assert [(row['sync_id'], row['action'], row['old_title'], row['title']) for row in rows] == [
         (1, 'added', None, 'Amazing Grace'), (2, 'edited', 'Amazing Grace', 'New title')]
     assert [(row['old_openlyrics'], row['new_openlyrics']) for row in rows] == [(None, FIRST), (FIRST, edited)]
 
 
 def test_summary_lists_everything_a_push_did(client):
+    # GIVEN: A push that edits a song, deletes one and adds two
     edited, deleted = str(uuid.uuid4()), str(uuid.uuid4())
     _push(client, edited, xml=FIRST)
     _push(client, deleted, xml=FIRST)
@@ -142,35 +167,50 @@ def test_summary_lists_everything_a_push_did(client):
              {'uuid': str(uuid.uuid4()), 'title': 'Newer', 'openlyrics': FIRST}]
     client.post('/api/songs/sync', json={'songs': songs})
 
+    # WHEN: The changes page is opened
     text = page(client)
 
+    # THEN: It counts each of them
     assert '<strong>Unnamed computer</strong> edited 1 song, added 2 and deleted 1 ' in text
 
 
 def test_big_push_links_to_a_page_with_every_song(client):
+    # GIVEN: A push with 12 songs
     songs = [{'uuid': str(uuid.uuid4()), 'title': f'Song {number:02}', 'openlyrics': FIRST} for number in range(12)]
     client.post('/api/songs/sync', json={'songs': songs})
 
+    # WHEN: The changes page is opened, and the page of the push
     text, whole = page(client), page(client, '/changes/1')
 
+    # THEN: The first has 10 songs and a link to the second, which has them all
     assert 'Song 09' in text and 'Song 10' not in text
     assert '<a href="/changes/1">Show all 12 songs</a>' in text
     assert 'Song 11' in whole and 'Show all' not in whole
+
+    # WHEN: The page of a push that is not there is opened
+    # THEN: It is not found
     assert client.get('/changes/2').status_code == 404
 
 
 def test_pushes_that_changed_nothing_are_hidden(client):
+    # GIVEN: A push that changed nothing
     song_uuid = str(uuid.uuid4())
     _push(client, song_uuid, xml=FIRST)
     _push(client, song_uuid, base=1, xml=FIRST, instance='Idle')
 
+    # WHEN: The changes page is opened
     text = page(client)
 
+    # THEN: It only counts the push
     assert 'Idle' not in text and 'are hidden (1)' in text
+
+    # WHEN: All pushes are asked for
+    # THEN: It is one of them
     assert '<strong>Idle</strong> changed nothing' in page(client, '/changes?all=1')
 
 
 def test_pushes_from_before_the_history_show_their_totals(monkeypatch, tmp_path):
+    # GIVEN: A database with a push from before the history was kept
     client = load_server(monkeypatch, tmp_path / 'songs.sqlite')
     song_uuid = str(uuid.uuid4())
     _push(client, song_uuid, xml=FIRST)
@@ -180,16 +220,23 @@ def test_pushes_from_before_the_history_show_their_totals(monkeypatch, tmp_path)
     db.commit()
     db.close()
 
+    # WHEN: The server starts with it, and the changes page is opened
     client = load_server(monkeypatch, tmp_path / 'songs.sqlite')
     old = page(client)
+
+    # WHEN: A song is pushed after that
     _push(client, song_uuid, base=1, xml=FIRST.replace('soul', 'wretch'))
 
+    # THEN: The old push has its totals, and the new one its words
     assert 'updated 2 songs and added 3' in old and 'from before the server kept the details' in old
     assert '<del>soul</del> <ins>wretch</ins>' in page(client)
 
 
 def test_push_page_needs_the_same_login(monkeypatch, tmp_path):
+    # GIVEN: A server with a token
     client = load_server(monkeypatch, tmp_path / 'songs.sqlite', token=STRONG_TOKEN, local_testing=False)
 
+    # WHEN: The page of a push is opened
+    # THEN: It needs a login
     assert client.get('/changes/1').status_code == 401
     assert client.get('/changes/1', headers=basic_auth(STRONG_TOKEN)).status_code == 404
