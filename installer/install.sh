@@ -9,7 +9,7 @@
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 
-readonly PLUGINS='songselect interactiveeditor songsync serviceautomation tweaks'
+readonly PLUGINS='songselect interactiveeditor songsync serviceautomation tweaks stagedesigner'
 # Comes with any choice: it offers updates of the plugins in OpenLP
 readonly UPDATER=toolboxupdates
 # What it was called before. With both, updates would be offered twice.
@@ -57,6 +57,7 @@ title_of() {
         songsync) echo 'SongSync' ;;
         serviceautomation) echo 'Service Automation' ;;
         tweaks) echo 'Tweaks' ;;
+        stagedesigner) echo 'Stage Designer' ;;
         "$UPDATER") echo 'Toolbox Updates' ;;
     esac
 }
@@ -68,6 +69,7 @@ summary_of() {
         songsync) echo 'keep songs the same on several computers' ;;
         serviceautomation) echo 'start items at a time or after another one, and a countdown' ;;
         tweaks) echo 'small corrections of OpenLP, to choose from' ;;
+        stagedesigner) echo 'make stage views for the band, the speaker or a stream' ;;
     esac
 }
 
@@ -82,6 +84,7 @@ source_of() {
         songsync) echo "$HERE/../songsync/songsync" ;;
         serviceautomation) echo "$HERE/../service-automation/serviceautomation" ;;
         tweaks) echo "$HERE/../tweaks/tweaks" ;;
+        stagedesigner) echo "$HERE/../stage-designer/stagedesigner" ;;
         "$UPDATER") echo "$HERE/../toolbox-updates/toolboxupdates" ;;
     esac
 }
@@ -579,6 +582,7 @@ show_next_steps() {
         say '- Service Automation: right-click an item in the service, and choose Automation.'
     fi
     if contains "$chosen" tweaks; then say '- Tweaks: choose them in Settings > Configure OpenLP > Tweaks.'; fi
+    if contains "$chosen" stagedesigner; then say '- Stage Designer: choose Tools > Stage Designer.'; fi
 }
 
 # ---- Main -------------------------------------------------------------------------------------------------------

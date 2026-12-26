@@ -42,6 +42,7 @@ $sources = [ordered]@{
     wpsoffice         = "$repo\wps-office\wpsoffice"
     serviceautomation = "$repo\service-automation\serviceautomation"
     tweaks            = "$repo\tweaks\tweaks"
+    stagedesigner     = "$repo\stage-designer\stagedesigner"
     toolboxupdates    = "$repo\toolbox-updates\toolboxupdates"
 }
 $failures = 0
@@ -114,7 +115,8 @@ function Test-Installed([string[]]$Plugins) {
     foreach ($plugin in $Plugins) {
         $source = (Resolve-Path $sources[$plugin]).Path
         $target = "$contrib\plugins\$plugin"
-        $expected = Get-ChildItem $source -Recurse -Filter '*.py' | ForEach-Object { $_.FullName.Substring($source.Length) }
+        $expected = Get-ChildItem $source -Recurse -File -Include '*.py', '*.html', '*.css', '*.js' |
+            ForEach-Object { $_.FullName.Substring($source.Length) }
         $actual = Get-ChildItem $target -Recurse -File | ForEach-Object { $_.FullName.Substring($target.Length) }
         $difference = Compare-Object @($expected) @($actual)
         if ($difference) { $difference | Out-String | Write-Host; return $false }
@@ -136,7 +138,7 @@ try {
 
     Write-Host 'First install, no OpenLP data yet'
     Invoke-Setup @($data)
-    Check (Test-Installed @('songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks')) 'all plugins are installed'
+    Check (Test-Installed @('songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner')) 'all plugins are installed'
     Check ((Get-Backups).Count -eq 0) 'nothing to back up, no backup made'
     Check (Test-Path "$contrib\uninstall\unins000.exe") 'the uninstaller is outside the plugins folder'
 
@@ -153,19 +155,19 @@ try {
     foreach ($version in '0.0.99', $bundled, 'nonsense') {
         Set-PluginVersion $version
         Invoke-Setup @($data)
-        Check (Test-Installed @('songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks')) "$version is replaced"
+        Check (Test-Installed @('songselect', 'interactiveeditor', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner')) "$version is replaced"
     }
     Set-PluginVersion '99.0.0'
-    Invoke-Setup @($data, '/COMPONENTS="songselect,interactiveeditor,wpsoffice,serviceautomation,tweaks"')
-    Check (Test-Installed @('songselect', 'interactiveeditor', 'wpsoffice', 'serviceautomation', 'tweaks')) 'a newer one can still be removed'
-    Invoke-Setup @($data, '/COMPONENTS="songselect,interactiveeditor,songsync,wpsoffice,serviceautomation,tweaks"')
+    Invoke-Setup @($data, '/COMPONENTS="songselect,interactiveeditor,wpsoffice,serviceautomation,tweaks,stagedesigner"')
+    Check (Test-Installed @('songselect', 'interactiveeditor', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner')) 'a newer one can still be removed'
+    Invoke-Setup @($data, '/COMPONENTS="songselect,interactiveeditor,songsync,wpsoffice,serviceautomation,tweaks,stagedesigner"')
 
     Write-Host 'Choosing plugins'
     Add-Leftovers 'songsync'
     Add-Leftovers 'interactiveeditor'
     New-FakeData $dataDir 'v1'
-    Invoke-Setup @($data, '/COMPONENTS="songselect,songsync,wpsoffice,serviceautomation,tweaks"')
-    Check (Test-Installed @('songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks')) 'the plugin left out is removed, stale files are gone'
+    Invoke-Setup @($data, '/COMPONENTS="songselect,songsync,wpsoffice,serviceautomation,tweaks,stagedesigner"')
+    Check (Test-Installed @('songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner')) 'the plugin left out is removed, stale files are gone'
     Check ((Get-Content "$dataDir\songsync\songsync.sqlite" -Raw) -eq 'songsync db v1') 'the data folder is untouched'
     $backups = Get-Backups
     Check ($backups.Count -eq 1) 'one backup made'
@@ -189,12 +191,12 @@ try {
     Add-OldUpdater
     Invoke-Setup @()
     Check (-not (Test-Path "$contrib\plugins\pluginupdates")) 'Toolbox Updates is removed under its old name'
-    Check (Test-Installed @('songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks')) 'the same plugins are installed'
+    Check (Test-Installed @('songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner')) 'the same plugins are installed'
     Check ((Get-Content "$((Get-Backups)[-1].FullName)\songsync\songsync.sqlite" -Raw) -eq 'songsync db moved') `
         'backup taken from the moved data folder'
 
     Write-Host 'Uninstall'
-    foreach ($plugin in 'songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks') {
+    foreach ($plugin in 'songselect', 'songsync', 'wpsoffice', 'serviceautomation', 'tweaks', 'stagedesigner') {
         New-Item -ItemType Directory -Force "$contrib\plugins\$plugin\lib\__pycache__" | Out-Null
         Set-Content "$contrib\plugins\$plugin\lib\__pycache__\x.pyc" 'bytecode'
         Set-Content "$contrib\plugins\$plugin\lib\new_module.py" '# of a version that came another way'

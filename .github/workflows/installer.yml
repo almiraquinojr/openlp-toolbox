@@ -8,7 +8,7 @@ name: Installers
 on:
   push:
     branches: [main]
-    paths: ['songselect/**', 'interactive-editor/**', 'songsync/**', 'wps-office/**', 'service-automation/**', 'tweaks/**', 'toolbox-updates/**', 'installer/**', 'requirements-dev.txt', 'LICENSE', '.github/workflows/installer.yml']
+    paths: ['songselect/**', 'interactive-editor/**', 'songsync/**', 'wps-office/**', 'service-automation/**', 'tweaks/**', 'stage-designer/**', 'toolbox-updates/**', 'installer/**', 'requirements-dev.txt', 'LICENSE', '.github/workflows/installer.yml']
   pull_request:   # Always, also for other files: the branches only take pull requests that passed
   workflow_dispatch:
     inputs:
@@ -170,7 +170,7 @@ jobs:
           exit $failed
 
   # The other plugins are the same on every system; this one is only for Windows. Toolbox Updates is tested here too, as
-  # replacing files is different on Windows.
+  # replacing files is different on Windows. So is Stage Designer, which needs a screen for Qt's web engine.
   wps-office:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -190,6 +190,10 @@ jobs:
 
       - name: Test the plugin
         working-directory: wps-office
+        run: python -m pytest
+
+      - name: Test Stage Designer
+        working-directory: stage-designer
         run: python -m pytest
 
       - name: Test Toolbox Updates
