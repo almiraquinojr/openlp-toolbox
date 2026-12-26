@@ -39,20 +39,22 @@ def data_title(name):
     What the user sees for one of :data:`~.design.DATA_NAMES`.
     """
     return {
-        'title': translate('StageDesignerPlugin', 'Title'),
-        'verse': translate('StageDesignerPlugin', 'Verse'),
-        'reference': translate('StageDesignerPlugin', 'Bible Reference'),
-        'version': translate('StageDesignerPlugin', 'Bible Version'),
-        'slide': translate('StageDesignerPlugin', 'Current Slide'),
-        'next_slide': translate('StageDesignerPlugin', 'Next Slide'),
-        'next_line': translate('StageDesignerPlugin', 'First Line of the Next Slide'),
-        'notes': translate('StageDesignerPlugin', 'Notes of the Item'),
-        'slide_notes': translate('StageDesignerPlugin', 'Notes of the Slide'),
-        'footer': translate('StageDesignerPlugin', 'Footer'),
-        'position': translate('StageDesignerPlugin', 'Slide Number'),
-        'next_item': translate('StageDesignerPlugin', 'Next Item'),
-        'clock': translate('StageDesignerPlugin', 'Clock'),
-        'message': translate('StageDesignerPlugin', 'Message'),
+        'title': translate('Toolbox', 'Title'),
+        'verse': translate('Toolbox', 'Verse'),
+        'reference': translate('Toolbox', 'Bible Reference'),
+        'version': translate('Toolbox', 'Bible Version'),
+        'slide': translate('Toolbox', 'Current Slide'),
+        'next_slide': translate('Toolbox', 'Next Slide'),
+        'next_line': translate('Toolbox', 'First Line of the Next Slide'),
+        'notes': translate('Toolbox', 'Notes of the Item'),
+        'slide_notes': translate('Toolbox', 'Notes of the Slide'),
+        'footer': translate('Toolbox', 'Footer'),
+        'authors': translate('Toolbox', 'Authors'),
+        'copyright': translate('Toolbox', 'Copyright'),
+        'position': translate('Toolbox', 'Slide Number'),
+        'next_item': translate('Toolbox', 'Next Item'),
+        'clock': translate('Toolbox', 'Clock'),
+        'message': translate('Toolbox', 'Message'),
     }[name]
 
 

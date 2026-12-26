@@ -35,9 +35,9 @@ from openlp.core.display.render import remove_chords, remove_tags
 from .backgrounds import IMAGE, IMAGE_SUFFIXES, VIDEO, VIDEO_SUFFIXES, add_media, background_color, \
     background_image, is_media_file
 from .icons import editor_icon
+from .common.switch import switch_style
 from .library import has_library, library_path, list_library
 from .lyricsformatting import insert_tagged_text
-from .switchstyle import switch_style
 from .videostills import make_stills
 
 log = logging.getLogger(__name__)

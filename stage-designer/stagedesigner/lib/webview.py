@@ -22,16 +22,13 @@
 The web views of the plugin: previews of stages, small pictures of them, and the canvas of the editor.
 """
 import json
-import logging
 
-from PyQt5 import QtCore, QtGui, QtWebChannel, QtWebEngineWidgets, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWebEngineWidgets, QtWidgets
 
-from .samples import BIBLE, OTHER, SONG, get_state
+from .common.samples import BIBLE, OTHER, SONG, get_state
+from .common.webview import Canvas, insert_script, local_view
 from .store import IMAGES, WEB
 
-log = logging.getLogger(__name__)
-
-Settings = QtWebEngineWidgets.QWebEngineSettings
 # The width of the screen that a preview is of. The web engine makes a page at most four times as small
 SCREEN_WIDTH = 1920
 SMALLEST_WIDTH = 480
@@ -40,52 +37,6 @@ PICTURE_DELAY = 450
 PICTURE_TIMEOUT = 5000
 # Tried one after another, until the stage shows something
 PICTURE_SAMPLES = SONG, BIBLE, OTHER
-
-
-class StagePage(QtWebEngineWidgets.QWebEnginePage):
-    """
-    A page that stays where it is, and that tells what its code reports.
-    """
-    # The text, the line, the file, and whether it is an error
-    reported = QtCore.pyqtSignal(str, int, str, bool)
-
-    def javaScriptConsoleMessage(self, level, message, line_number, source_id):
-        """
-        Pass on what the code reports.
-        """
-        log.debug('%s:%s %s', source_id, line_number, message)
-        self.reported.emit(message, line_number, source_id.rpartition('/')[2],
-                           level == QtWebEngineWidgets.QWebEnginePage.ErrorMessageLevel)
-
-    def acceptNavigationRequest(self, url, navigation_type, is_main_frame):
-        """
-        Only load what the plugin asks for, so a stage cannot lead to another page.
-        """
-        return navigation_type in (self.NavigationTypeTyped, self.NavigationTypeReload) or \
-            (url.isLocalFile() and url.path() == self.url().path())
-
-    def createWindow(self, window_type):
-        """
-        Open no other windows.
-        """
-        return None
-
-
-def _local_view(parent):
-    """
-    A web view for pages on this computer.
-    """
-    view = QtWebEngineWidgets.QWebEngineView(parent)
-    page = StagePage(view)
-    view.setPage(page)
-    view.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.NoContextMenu)
-    for name, on in ((Settings.ShowScrollBars, False), (Settings.LocalContentCanAccessFileUrls, True),
-                     (Settings.JavascriptCanOpenWindows, False)):
-        page.settings().setAttribute(name, on)
-    # The usual smallest size is more than what is left of small text in a preview
-    page.settings().setFontSize(Settings.MinimumFontSize, 0)
-    page.settings().setFontSize(Settings.MinimumLogicalFontSize, 0)
-    return view
 
 
 class PreviewView(QtWidgets.QWidget):
@@ -100,7 +51,7 @@ class PreviewView(QtWidgets.QWidget):
         super().__init__(parent)
         self.ratio = 9 / 16 if is_portrait else 16 / 9
         self.is_portrait = is_portrait
-        self.view = _local_view(self)
+        self.view = local_view(self)
         self.page = self.view.page()
         self.page.setBackgroundColor(QtGui.QColor('#000000'))
         self._state = None
@@ -120,7 +71,7 @@ class PreviewView(QtWidgets.QWidget):
 
     def set_state(self, state):
         """
-        :param dict state: As from :func:`~.samples.get_state`.
+        :param dict state: As from :func:`~.common.samples.get_state`.
         """
         self._state = state
         self._insert_script()
@@ -130,16 +81,8 @@ class PreviewView(QtWidgets.QWidget):
         """
         What the page gets before its own code, the next time it loads.
         """
-        script = QtWebEngineWidgets.QWebEngineScript()
-        script.setName('preview')
-        script.setInjectionPoint(QtWebEngineWidgets.QWebEngineScript.DocumentCreation)
-        script.setWorldId(QtWebEngineWidgets.QWebEngineScript.MainWorld)
         code = (WEB / 'preview.js').read_text(encoding='utf-8').rstrip()
-        script.setSourceCode(f'{code}({json.dumps(self._state, default=str)});')
-        scripts = self.page.scripts()
-        for old in scripts.findScripts('preview'):
-            scripts.remove(old)
-        scripts.insert(script)
+        insert_script(self.page, 'preview', f'{code}({json.dumps(self._state, default=str)});')
 
     def show_stage(self, path):
         """
@@ -256,86 +199,16 @@ class Photographer(QtCore.QObject):
             self._preview.close()
 
 
-class Bridge(QtCore.QObject):
+class StageCanvas(Canvas):
     """
-    What the canvas tells the editor window.
-    """
-    is_loaded = QtCore.pyqtSignal()
-    was_selected = QtCore.pyqtSignal(str)
-    was_placed = QtCore.pyqtSignal(str, int, int, int, int)
-    was_opened = QtCore.pyqtSignal(str)
-
-    @QtCore.pyqtSlot()
-    def loaded(self):
-        """
-        The canvas is ready.
-        """
-        self.is_loaded.emit()
-
-    @QtCore.pyqtSlot(str)
-    def selected(self, block_id):
-        """
-        The user selected a block, or none.
-        """
-        self.was_selected.emit(block_id)
-
-    @QtCore.pyqtSlot(str, int, int, int, int)
-    def placed(self, block_id, x, y, w, h):
-        """
-        The user moved or resized a block.
-        """
-        self.was_placed.emit(block_id, x, y, w, h)
-
-    @QtCore.pyqtSlot(str)
-    def edit(self, block_id):
-        """
-        The user double-clicked a block.
-        """
-        self.was_opened.emit(block_id)
-
-
-class Canvas(QtWidgets.QWidget):
-    """
-    The canvas of the editor. What it is asked before it has loaded is done after that.
+    The canvas of the editor, with a stage.
     """
     def __init__(self, parent, images_folder):
         """
         :param Path images_folder: The folder that has the stage's ``images`` folder.
         """
-        super().__init__(parent)
-        self.view = _local_view(self)
-        layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.view)
+        super().__init__(parent, WEB / 'editor.html')
         self.images = QtCore.QUrl.fromLocalFile(str(images_folder / IMAGES)).toString() + '/'
-        self.bridge = Bridge(self)
-        self.bridge.is_loaded.connect(self._on_loaded)
-        self.channel = QtWebChannel.QWebChannel(self)
-        self.channel.registerObject('bridge', self.bridge)
-        self.view.page().setWebChannel(self.channel)
-        self.view.page().setBackgroundColor(QtGui.QColor('#404040'))
-        self.is_ready = False
-        self._waiting = []
-        self.view.load(QtCore.QUrl.fromLocalFile(str(WEB / 'editor.html')))
-
-    def _on_loaded(self):
-        """
-        Do what was asked before the page was ready.
-        """
-        self.is_ready = True
-        for code in self._waiting:
-            self.view.page().runJavaScript(code)
-        self._waiting = []
-
-    def _call(self, name, *values):
-        """
-        Call a function of the page.
-        """
-        code = f'canvas.{name}({", ".join(json.dumps(value, default=str) for value in values)})'
-        if self.is_ready:
-            self.view.page().runJavaScript(code)
-        else:
-            self._waiting.append(code)
 
     def set_design(self, design, shape):
         """
@@ -348,18 +221,6 @@ class Canvas(QtWidgets.QWidget):
 
     def set_state(self, state):
         """
-        Show what is live, as from :func:`~.samples.get_state`.
+        Show what is live, as from :func:`~.common.samples.get_state`.
         """
         self._call('setState', state)
-
-    def select(self, block_id):
-        """
-        Mark a block as selected.
-        """
-        self._call('select', block_id)
-
-    def set_snap(self, is_on):
-        """
-        Turn snapping on or off.
-        """
-        self._call('setSnap', is_on)

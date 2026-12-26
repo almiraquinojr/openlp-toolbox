@@ -32,9 +32,9 @@ from openlp.core.ui.icons import UiIcons
 from openlp.core.widgets.toolbar import OpenLPToolbar
 
 from .backgrounds import BackgroundStore, Part, match_entries, to_entries
+from .common.switch import ModeSwitch
 from .icons import editor_icon
 from .slideeditor import TEXT_SIZES
-from .switchstyle import switch_style
 
 log = logging.getLogger(__name__)
 
@@ -130,35 +130,13 @@ class InteractiveModeMixin:
         :param parent: The widget the switch is in
         :param classic_text: What the list is called
         """
-        self.mode_switch = QtWidgets.QWidget(parent)
-        self.mode_switch.setObjectName('editor_mode_switch')
-        self.mode_switch.setStyleSheet(switch_style(self.palette()))
-        layout = QtWidgets.QHBoxLayout(self.mode_switch)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        self.mode_button_group = QtWidgets.QButtonGroup(self.mode_switch)
-        self.classic_mode_button = self._add_mode_button(CLASSIC, classic_text, classic_tooltip)
-        self.interactive_mode_button = self._add_mode_button(
-            INTERACTIVE, translate('InteractiveEditorPlugin', 'Interactive'), interactive_tooltip)
-        self.classic_mode_button.setChecked(True)
-
-    def _add_mode_button(self, mode, text, tooltip):
-        """
-        Add one of the two buttons of the switch.
-
-        :param mode: The mode that it is for.
-        :param text: What that is called.
-        :param tooltip: What it does.
-        """
-        button = QtWidgets.QToolButton(self.mode_switch)
-        button.setText(text)
-        button.setToolTip(tooltip)
-        button.setCheckable(True)
-        button.setFocusPolicy(QtCore.Qt.FocusPolicy.TabFocus)
-        button.clicked.connect(lambda: self._on_mode_clicked(mode))
-        self.mode_button_group.addButton(button, mode)
-        self.mode_switch.layout().addWidget(button)
-        return button
+        self.mode_switch = ModeSwitch(parent, (
+            (CLASSIC, classic_text, classic_tooltip),
+            (INTERACTIVE, translate('InteractiveEditorPlugin', 'Interactive'), interactive_tooltip)))
+        self.mode_switch.chosen.connect(self._on_mode_clicked)
+        self.mode_button_group = self.mode_switch.group
+        self.classic_mode_button = self.mode_switch.button(CLASSIC)
+        self.interactive_mode_button = self.mode_switch.button(INTERACTIVE)
 
     def _on_mode_clicked(self, mode):
         """
@@ -171,7 +149,7 @@ class InteractiveModeMixin:
         """
         Show the mode in use on the switch, and the switch only when the plugin is active.
         """
-        self.mode_button_group.button(self.mode_stack.currentIndex()).setChecked(True)
+        self.mode_switch.set_mode(self.mode_stack.currentIndex())
         self.mode_switch.setVisible(self.is_plugin_active())
 
     def _create_toolbar(self):

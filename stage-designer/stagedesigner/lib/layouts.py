@@ -23,7 +23,7 @@ The layouts that a new stage starts from.
 """
 from openlp.core.common.i18n import translate
 
-from .design import FORMAT, clean_design, make_block
+from .common.design import FORMAT, clean_design, make_block
 
 ACCENT, SOFT = '@accent', '@soft'
 COLORS = [{'id': 'accent', 'name': 'Accent', 'color': '#fac775'}, {'id': 'soft', 'name': 'Soft', 'color': '#a8a8a8'}]

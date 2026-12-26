@@ -26,9 +26,9 @@ import copy
 import pytest
 from web import js, show_hidden, until
 
-from stagedesigner.lib.design import make_block, make_portrait
+from stagedesigner.lib.common.design import make_block, make_portrait
 from stagedesigner.lib.layouts import blank, chords, lower_third, now_and_next, speaker, whole_song
-from stagedesigner.lib.samples import BIBLE, BLANK, LONG_BIBLE, NOTHING, OTHER, SONG, get_state
+from stagedesigner.lib.common.samples import BIBLE, BLANK, LONG_BIBLE, NOTHING, OTHER, SONG, get_state
 from stagedesigner.lib.webview import PreviewView
 
 VISIBLE = '''[].filter.call(document.querySelectorAll('.sd-block'), function (e) {

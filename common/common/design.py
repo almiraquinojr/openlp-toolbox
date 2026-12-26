@@ -21,6 +21,7 @@
 """
 What a stage looks like, as saved in its ``design.json``: a dictionary with a layout for wide screens, and one for tall
 screens if the user made it. A layout is a list of blocks, the last one in front. ``web/stage.js`` draws it.
+The extra blocks of a theme are the same.
 
 Designs can come from other people. :func:`clean_design` takes over only what is known, within its limits, and gives the
 rest its usual value, so the other code does not have to check anything.
@@ -37,7 +38,7 @@ MAX_TEXT = 5000
 
 # The pieces of data that a text can have. The names are those of Live.data() in stage.js
 DATA_NAMES = ('title', 'verse', 'reference', 'version', 'slide', 'next_slide', 'next_line', 'notes', 'slide_notes',
-              'footer', 'position', 'next_item', 'clock', 'message')
+              'footer', 'authors', 'copyright', 'position', 'next_item', 'clock', 'message')
 TEXT_TYPES = ('text', 'slide', 'song', 'order', 'service', 'clock', 'timer', 'message')
 BLOCK_TYPES = TEXT_TYPES + ('image', 'shape')
 

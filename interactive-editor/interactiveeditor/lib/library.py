@@ -26,32 +26,15 @@ One is only copied to the plugin's folder once it is used. Until then it is ``fi
 from collections import namedtuple
 from pathlib import Path
 
-from openlp.core.common.registry import Registry
-
 from .backgrounds import IMAGE, IMAGE_SUFFIXES, VIDEO, VIDEO_SUFFIXES, media_folder, still_paths
+from .common import library
 
 FILE = 'file:'
-# The plugin that has the library of each kind, by its name in the Registry, and the files of it that can be used: the
-# Media library has sound and streams too
-LIBRARIES = {IMAGE: ('image_plugin', IMAGE_SUFFIXES), VIDEO: ('media_plugin', VIDEO_SUFFIXES)}
+# What a kind of background is in the libraries, and the files that can be used
+LIBRARIES = {IMAGE: (library.IMAGE, IMAGE_SUFFIXES), VIDEO: (library.VIDEO, VIDEO_SUFFIXES)}
 
 # A file in a library: what it is as a background, and the path of a small picture of it or None
 LibraryFile = namedtuple('LibraryFile', ['background', 'picture'])
-
-
-def library_path(background):
-    """
-    The path of a background that is still in a library, otherwise None.
-    """
-    return Path(background[len(FILE):]) if background and background.startswith(FILE) else None
-
-
-def _library_plugin(kind):
-    """
-    OpenLP's plugin with the images or videos, or None when it is switched off.
-    """
-    plugin = Registry().get(LIBRARIES[kind][0])
-    return plugin if plugin and plugin.is_active() and plugin.media_item else None
 
 
 def has_library(kind):
@@ -60,16 +43,14 @@ def has_library(kind):
 
     :param kind: IMAGE or VIDEO
     """
-    return _library_plugin(kind) is not None
+    return library.has_library(LIBRARIES[kind][0])
 
 
-def _image_picture(media_item, item, path):
+def library_path(background):
     """
-    The file to show an image with: the small picture OpenLP has made, or else the image.
+    The path of a background that is still in a library, otherwise None.
     """
-    # OpenLP made this small one for its own list
-    thumbnail = media_item.generate_thumbnail_path(item)
-    return thumbnail if thumbnail.is_file() else path
+    return Path(background[len(FILE):]) if background and background.startswith(FILE) else None
 
 
 def _video_picture(path):
@@ -89,14 +70,5 @@ def list_library(kind):
     :param kind: IMAGE or VIDEO
     :return: A list of LibraryFile
     """
-    plugin = _library_plugin(kind)
-    if not plugin:
-        return []
-    media_item = plugin.media_item
-    files = []
-    for item in plugin.manager.get_all_objects(media_item.item_class):
-        path = Path(item.file_path)
-        if path.suffix.lower() in LIBRARIES[kind][1] and path.is_file():
-            picture = _image_picture(media_item, item, path) if kind == IMAGE else _video_picture(path)
-            files.append((path.name.lower(), LibraryFile(FILE + str(path), picture)))
-    return [file for _name, file in sorted(files, key=lambda named: named[0])]
+    return [LibraryFile(FILE + str(file.path), _video_picture(file.path) if kind == VIDEO else file.picture)
+            for file in library.list_library(*LIBRARIES[kind])]

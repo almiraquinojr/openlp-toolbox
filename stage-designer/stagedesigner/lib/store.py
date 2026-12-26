@@ -39,11 +39,14 @@ from pathlib import Path
 
 from openlp.core.common.applocation import AppLocation
 
-from .design import IMAGE_NAME, clean_design, used_images
+from .common import webview as common_web
+from .common.design import IMAGE_NAME, clean_design, used_images
 
 log = logging.getLogger(__name__)
 
 WEB = Path(__file__).resolve().parent / 'web'
+# What draws a stage, as the canvas and the themes also have it
+MADE_FROM = common_web.WEB
 DESIGN, PAGE, IMAGES = 'design.json', 'stage.html', 'images'
 # In each of the files that are made
 MADE_NOTE = 'Made by Stage Designer, and replaced when the stage is saved.'
@@ -158,7 +161,7 @@ def write_page(folder, design):
     """
     folder.mkdir(parents=True, exist_ok=True)
     for name in ('stage.js', 'stage.css'):
-        write_file(folder / name, (WEB / name).read_bytes())
+        write_file(folder / name, (MADE_FROM / name).read_bytes())
     for name in CUSTOM_FILES:
         if not (folder / name).exists():
             write_file(folder / name, '')
@@ -289,8 +292,8 @@ class StageStore:
         """
         Give the stages the page of this version of the plugin, after an update. Those that are the same are left alone.
         """
-        script = (WEB / 'stage.js').read_bytes()
-        style = (WEB / 'stage.css').read_bytes()
+        script = (MADE_FROM / 'stage.js').read_bytes()
+        style = (MADE_FROM / 'stage.css').read_bytes()
         for stage in self.get_stages():
             if not stage.is_designed:
                 continue

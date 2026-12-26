@@ -24,7 +24,7 @@ The window for the message and the timer on the stages.
 from PyQt5 import QtCore, QtWidgets
 
 from .control import DOWN, UP
-from .icons import icon
+from .common.icons import icon
 from .panel import tr
 
 

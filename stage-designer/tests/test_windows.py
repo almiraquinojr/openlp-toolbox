@@ -35,12 +35,12 @@ from stagedesigner.lib import codedialog, editordialog, managerdialog
 from stagedesigner.lib.codedialog import CodeDialog, CodeEdit
 from stagedesigner.lib.control import StageControl
 from stagedesigner.lib.controldialog import ControlDialog
-from stagedesigner.lib.design import DATA_NAMES, LANDSCAPE, PORTRAIT
+from stagedesigner.lib.common.design import DATA_NAMES, LANDSCAPE, PORTRAIT
 from stagedesigner.lib.editordialog import EditorDialog, new_blocks
 from stagedesigner.lib.layouts import lower_third, now_and_next
 from stagedesigner.lib.managerdialog import ManagerDialog, NewStageDialog
-from stagedesigner.lib.richtext import RichTextEdit
-from stagedesigner.lib.samples import BIBLE, LIVE, SONG
+from stagedesigner.lib.common.richtext import RichTextEdit
+from stagedesigner.lib.common.samples import BIBLE, LIVE, SONG
 from stagedesigner.stagedesignerplugin import CloseGuard, StageDesignerPlugin, is_supported
 
 Buttons = QtWidgets.QMessageBox.StandardButton

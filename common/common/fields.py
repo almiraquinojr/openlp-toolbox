@@ -19,7 +19,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-The widgets for the settings of a block. Each has ``set_value()``, and an ``edited`` signal for when the user, and not
+The widgets for the settings of a design. Each has ``set_value()``, and an ``edited`` signal for when the user, and not
 the program, changes it.
 """
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -209,14 +209,16 @@ class FontField(QtWidgets.QFontComboBox):
     """
     edited = QtCore.pyqtSignal(object)
 
-    def __init__(self):
+    def __init__(self, tooltip=''):
         """
         With the fonts of this computer.
+
+        :param tooltip: What to know about the fonts.
         """
         super().__init__()
         self.setMinimumWidth(60)
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
-        self.setToolTip(translate('StageDesignerPlugin', 'A screen that does not have this font uses another one.'))
+        self.setToolTip(tooltip)
         self.activated.connect(lambda: self.edited.emit(self.currentFont().family()))
 
     def set_value(self, value):
@@ -231,13 +233,13 @@ class FontField(QtWidgets.QFontComboBox):
 
 class ColorField(QtWidgets.QPushButton):
     """
-    A colour: one of the stage's own, which can be changed everywhere at once, or any other.
+    A colour: one of the design's own, which can be changed everywhere at once, or any other.
     """
     edited = QtCore.pyqtSignal(object)
 
     def __init__(self, get_colors):
         """
-        :param get_colors: Returns the colours of the stage, as in the design.
+        :param get_colors: Returns the colours of the design, as dictionaries with an id, name and color.
         """
         super().__init__()
         self.get_colors = get_colors
@@ -270,7 +272,7 @@ class ColorField(QtWidgets.QPushButton):
 
     def _fill_menu(self):
         """
-        Offer the colours that the stage has now.
+        Offer the colours that the design has now.
         """
         menu = self.menu()
         menu.clear()
@@ -279,7 +281,7 @@ class ColorField(QtWidgets.QPushButton):
             action.triggered.connect(lambda _, value='@' + color['id']: self._choose(value))
         if self.get_colors():
             menu.addSeparator()
-        menu.addAction(translate('StageDesignerPlugin', 'Other Colour...'), self.choose_other)
+        menu.addAction(translate('Toolbox', 'Other Colour...'), self.choose_other)
 
     def choose_other(self):
         """
@@ -298,7 +300,7 @@ class ColorField(QtWidgets.QPushButton):
 
     def set_value(self, value):
         """
-        Show a colour, by its name if it is one of the stage.
+        Show a colour, by its name if it is one of the design.
         """
         self.value = value or '#ffffff'
         self.setIcon(self.swatch(self.plain_color()))

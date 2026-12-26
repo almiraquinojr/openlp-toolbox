@@ -35,11 +35,11 @@ from openlp.core.common.registry import Registry
 from openlp.core.lib.ui import critical_error_message_box
 
 from .control import tell_saved
-from .design import clean_design
+from .common.design import clean_design
 from .highlighter import CodeHighlighter
-from .icons import icon
+from .common.icons import icon
 from .panel import tr
-from .samples import LIVE, get_samples, get_state
+from .common.samples import LIVE, get_samples, get_state
 from .store import CONTROL, CONVERTED_DESIGN, DESIGN, MADE_FILES, write_file, write_page
 from .webview import PreviewView
 

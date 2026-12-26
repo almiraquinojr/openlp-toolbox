@@ -19,7 +19,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-The plugin's icons, from the fonts that come with OpenLP.
+The icons of the designers, from the fonts that come with OpenLP.
 """
 import qtawesome as qta
 
@@ -42,6 +42,14 @@ ICONS = {
     'search': 'mdi.magnify', 'service': 'mdi.view-list', 'shape': 'mdi.shape-outline', 'slide': 'mdi.text-box-outline',
     'snap': 'mdi.magnet', 'song': 'mdi.playlist-music', 'stage': 'mdi.monitor-edit', 'text': 'mdi.format-text',
     'timer': 'mdi.timer-outline', 'top': 'mdi.format-vertical-align-top', 'undo': 'mdi.undo',
+    # Of themes
+    'background': 'mdi.image-area', 'circular': 'mdi.circle-double', 'down': 'mdi.arrow-down',
+    'down_right': 'mdi.arrow-bottom-right', 'fits': 'mdi.check-circle-outline', 'footer': 'mdi.page-layout-footer',
+    'full': 'mdi.fullscreen', 'gradient': 'mdi.gradient', 'left_half': 'mdi.dock-left', 'library': 'mdi.folder-image',
+    'lower_third': 'mdi.dock-bottom', 'right': 'mdi.arrow-right', 'right_half': 'mdi.dock-right',
+    'solid': 'mdi.square', 'stream': 'mdi.access-point', 'swap': 'mdi.swap-horizontal', 'theme': 'mdi.palette-outline',
+    'transition': 'mdi.transition', 'transparent': 'mdi.checkerboard', 'up_right': 'mdi.arrow-top-right',
+    'video': 'mdi.video-outline', 'warning': 'mdi.alert-outline',
 }
 
 
