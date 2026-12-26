@@ -9,7 +9,7 @@
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -euo pipefail
 
-readonly PLUGINS='songselect interactiveeditor songsync serviceautomation tweaks'
+readonly PLUGINS='songselect interactiveeditor songsync serviceautomation tweaks stagedesigner themedesigner'
 # Comes with any choice: it offers updates of the plugins in OpenLP
 readonly UPDATER=toolboxupdates
 # What it was called before. With both, updates would be offered twice.
@@ -23,7 +23,7 @@ readonly BUILD_DATE
 
 usage() {
     cat <<USAGE
-OpenLP Toolbox ($BUILD_DATE) - installs, updates and removes plugins for OpenLP 3.1.x
+OpenLP Toolbox ($BUILD_DATE) - installs, updates and removes plugins for OpenLP 3.1.7 or a later 3.1.x
 
 Usage: bash install.sh [options]
 
@@ -57,6 +57,8 @@ title_of() {
         songsync) echo 'SongSync' ;;
         serviceautomation) echo 'Service Automation' ;;
         tweaks) echo 'Tweaks' ;;
+        stagedesigner) echo 'Stage Designer' ;;
+        themedesigner) echo 'Theme Designer' ;;
         "$UPDATER") echo 'Toolbox Updates' ;;
     esac
 }
@@ -68,6 +70,8 @@ summary_of() {
         songsync) echo 'keep songs the same on several computers' ;;
         serviceautomation) echo 'start items at a time or after another one, and a countdown' ;;
         tweaks) echo 'small corrections of OpenLP, to choose from' ;;
+        stagedesigner) echo 'make stage views for the band, the speaker or a stream' ;;
+        themedesigner) echo 'make themes on a canvas, as they will be on the screen' ;;
     esac
 }
 
@@ -82,6 +86,8 @@ source_of() {
         songsync) echo "$HERE/../songsync/songsync" ;;
         serviceautomation) echo "$HERE/../service-automation/serviceautomation" ;;
         tweaks) echo "$HERE/../tweaks/tweaks" ;;
+        stagedesigner) echo "$HERE/../stage-designer/stagedesigner" ;;
+        themedesigner) echo "$HERE/../theme-designer/themedesigner" ;;
         "$UPDATER") echo "$HERE/../toolbox-updates/toolboxupdates" ;;
     esac
 }
@@ -526,6 +532,10 @@ apply_choice() {
     trap 'rm -rf "${staging:?}"' EXIT
     for name in $wanted; do
         cp -R "$(source_of "$name")" "$staging/$name"
+        # In the archive, the code that plugins share is there already
+        if [ -d "$staging/$name/lib/common" ] && [ ! -d "$HERE/plugins" ]; then
+            cp -R "$HERE/../common/common/." "$staging/$name/lib/common/"
+        fi
         find "$staging/$name" -name __pycache__ -type d -prune -exec rm -rf {} +
         find "$staging/$name" \( -name '*.pyc' -o -name .DS_Store -o -name '._*' \) -exec rm -f {} +
     done
@@ -576,10 +586,13 @@ show_next_steps() {
         say '- SongSync, the first time: enter the server in Settings > Configure OpenLP > SongSync.'
     fi
     if contains "$chosen" serviceautomation; then
-        say '- Service Automation: right-click an item in the service, and choose Start at Time of Day or'
-        say '  When It Ends.'
+        say '- Service Automation: right-click an item in the service, and choose Automation.'
     fi
     if contains "$chosen" tweaks; then say '- Tweaks: choose them in Settings > Configure OpenLP > Tweaks.'; fi
+    if contains "$chosen" stagedesigner; then say '- Stage Designer: choose Tools > Stage Designer.'; fi
+    if contains "$chosen" themedesigner; then
+        say '- Theme Designer: edit a theme, and choose Canvas at the top right.'
+    fi
 }
 
 # ---- Main -------------------------------------------------------------------------------------------------------

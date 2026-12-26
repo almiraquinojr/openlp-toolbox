@@ -50,6 +50,9 @@ class Edit:
 
 
 def _local_name(element):
+    """
+    The name of an XML element without its namespace. Comments have none.
+    """
     return element.tag.rpartition('}')[2] if isinstance(element.tag, str) else ''
 
 
@@ -152,6 +155,14 @@ def _compare_verse(part, old, new):
 
 
 def _whole_verse(part, where, kind, lines):
+    """
+    The :class:`Edit` for a verse that is only in one of the versions.
+
+    :param part: The name of the verse.
+    :param where: Says that it was added or removed.
+    :param kind: Whether its lines were added or removed.
+    :param lines: Its lines.
+    """
     return Edit(part, where, [[(kind, line)] for line in lines if line])
 
 

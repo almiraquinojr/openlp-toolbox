@@ -1,10 +1,10 @@
-# SongSync – community plugin for OpenLP 3.1.x
+# SongSync – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 | Folder      | What it is                                                     |
 |-------------|----------------------------------------------------------------|
 | `songsync/` | The plugin. This folder is what gets copied into OpenLP.        |
 | `server/`   | A Docker server implementing the sync protocol, for local tests or the internet. |
-| `tests/`    | Tests, run against an OpenLP 3.1.x checkout.                   |
+| `tests/`    | Tests, run against an OpenLP 3.1.7 checkout.                   |
 
 Keeps OpenLP song libraries on several computers in step through a SongSync server. Songs travel as
 OpenLyrics XML.
@@ -12,7 +12,7 @@ It installs next to an official OpenLP build: you copy a folder, nothing in Open
 
 ## Requirements
 
-- OpenLP **3.1.0 or later** (tested against 3.1.7). Earlier versions have no community plugin loader.
+- OpenLP **3.1.7 or a later 3.1.x**. On any other version the plugin disables itself.
 - The Songs plugin enabled.
 - Uses only packages bundled with OpenLP (PyQt5, requests, SQLAlchemy, lxml, qtawesome) – nothing to
   `pip install`.
@@ -69,10 +69,12 @@ out (after 5 seconds). Hover over the status to see the error.
 
 1. **Pull.** Fetch every song the server changed since this install's last sync. New songs are imported;
    songs already here are updated in place.
-2. **Push.** Send the songs that are new here or edited since the last sync.
+2. **Review.** Show the songs added, edited or deleted here since the last sync, and choose what happens to each
+   (see *Reviewing* below). Skipped when there are none.
+3. **Push.** Send the songs you chose to send.
 
 While it runs, a window shows what the sync is doing and how many songs it has handled. OpenLP cannot be used until
-it is done, and the sync cannot be cancelled.
+it is done, and apart from the review the sync cannot be cancelled.
 
 The result window lists every song received, sent, deleted or restored, with the computer that changed it and
 when, filtered by the *All*, *Received*, *Sent* and *Conflicts* tabs. *Copy Log* copies the list as text.
@@ -83,6 +85,17 @@ changed, shows the conflict) and *Could not import* (the server's OpenLyrics XML
 - **Identity.** Each song gets a UUID, stored in the plugin's own database
   (`<data folder>/songsync/songsync.sqlite`). OpenLP's song database is not altered. Songs with the same local
   id on two computers stay separate songs.
+- **Reviewing.** *Review Changes* lists what this computer is about to send. Select a song to compare the server's
+  version (left) with this computer's (right). Choose with the icons next to each song, or for *All songs* with the
+  buttons above the list, where a legend explains them; the chosen one is highlighted:
+  - *Send* (green arrow, the default) sends the change to the server and so to the other computers.
+  - *Don't send yet* (yellow clock) keeps the change on this computer only. The next sync asks again.
+  - *Discard* (red undo arrow) undoes the change here: an edited song goes back to the server's version, a deleted
+    song comes back, and a new song is deleted. This cannot be undone, so it asks for confirmation first.
+
+  *Cancel* sends and discards nothing; what the server had for this computer has been received by then. A song in
+  conflict is not in this list, see *Conflicts*. The first sync with a server, or with one that was reset, sends
+  everything without a review.
 - **Conflicts.** If a song was edited here and on another computer since the last sync, the sync leaves it
   alone and does not send it. *Resolve Conflicts…* shows both versions side by side (changed lines in red and
   green, unchanged verses folded) and lets you keep this computer's version, the other computer's, or both as
@@ -109,47 +122,9 @@ changed, shows the conflict) and *Could not import* (the server's OpenLyrics XML
 
 ## Server protocol (v1)
 
-Every request except `/health` sends `Authorization: Bearer <token>`. A server that refuses the token must
-answer HTTP 401 or 403, which the settings *Status* reports as a rejected token. Any other 4xx or 5xx reply
-counts as a failure, and the plugin shows its error. All replies are JSON except `GET /api/songs/<uuid>`.
-
-**Server ID:** `GET <server>/health` (no token needed) returns
-`{"status": "ok", "protocol": 1, "server_id": "…", "revision": 7, "features": ["deletions"]}`.
-The ID must stay the same for as long as the server keeps its data, and change when the data is reset.
-`revision` is the latest stored revision; a client whose cursor is past it knows the server lost data. Both are
-optional: without them a server is recognised by its URL only. `features` lists optional parts of the protocol;
-the only one so far is `deletions`.
-
-**Pull:** `GET <server>/api/songs/changes?since=<cursor>&include_deleted=1` returns songs with a revision above
-`since`, oldest first. Repeat with the returned `cursor` while `more` is true. Deleted songs are only included
-with `include_deleted=1`, marked `"deleted": true`. An optional `limit` caps the songs per page (the test server:
-200 by default, at most 1000). The settings *Status* checks the token with `?since=<latest revision>&limit=1`,
-which returns no songs.
-
-```json
-{"songs": [{"uuid": "…", "title": "…", "last_modified": "2026-12-01T09:30:00", "openlyrics": "<song …>",
-            "revision": 7, "pushed_by": "Church"}],
- "cursor": 7, "more": false}
-```
-
-**Push:** `POST <server>/api/songs/sync`
-
-```json
-{"client": "openlp-songsync", "version": "0.4.1", "protocol": 1, "instance": "Church",
- "songs": [{"uuid": "…", "title": "…", "last_modified": "…", "openlyrics": "<song …>", "base_revision": 7}]}
-```
-
-`instance` is the name of the pushing computer; the server keeps it with each song as `pushed_by`.
-The plugin pushes in batches of at most 200 songs and about 4 MB, so a large library stays under the server's
-10 MB limit on a request; each batch is recorded before the next is sent.
-A song sent as `{"uuid": "…", "deleted": true, "base_revision": 7}` (no lyrics) deletes it: the server marks it
-deleted under a new revision and keeps its last version. Pushing the song again against that revision restores
-it. `GET <server>/api/songs` lists every song with its `deleted` flag, and `GET <server>/api/songs/<uuid>`
-returns a song's last OpenLyrics XML, deleted or not.
-`base_revision` is the server revision the edit is based on (`null` for a song the server has never seen).
-The server replies with one result per song: `created`, `updated` (base revision was current),
-`unchanged` (same content), or `conflict` (the server's copy changed since `base_revision`; nothing stored).
-Every stored change gets a new, increasing revision number.
+The plugin works with any server that implements its protocol. [server/API.md](server/API.md) describes the endpoints,
+the rules for conflicts and deletions, and what a server must do to keep the songs safe. You are free to change the
+[server](server/README.md) in this repository, or to write your own.
 
 ## Notes
 

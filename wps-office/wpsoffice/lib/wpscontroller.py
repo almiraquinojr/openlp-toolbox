@@ -116,15 +116,24 @@ class WpsController(PowerpointController):
     services can be exchanged with computers that have PowerPoint.
     """
     def __init__(self, plugin):
+        """
+        :param plugin: The Presentations plugin.
+        """
         super().__init__(plugin)
         self.display_name = 'WPS Office'
         self.document_class = WpsDocument
         self.com_obj_name = WPS_PROG_ID
 
     def check_available(self):
+        """
+        Whether WPS Office can be used, without starting it.
+        """
         return is_wps_installed()
 
     def _is_running(self):
+        """
+        Whether WPS still answers. The user can have closed it.
+        """
         try:
             self.process.Presentations.Count
             return True
@@ -175,6 +184,10 @@ class WpsDocument(PowerpointDocument):
     A presentation shown with WPS.
     """
     def __init__(self, controller, document_path):
+        """
+        :param controller: The :class:`WpsController`.
+        :param document_path: The file with the presentation.
+        """
         super().__init__(controller, document_path)
         self.opened_by_user = False
         self.owns_show = False
@@ -259,6 +272,9 @@ class WpsDocument(PowerpointDocument):
         self._raise_show()
 
     def unblank_screen(self):
+        """
+        Show the presentation again, in front of OpenLP's own display.
+        """
         super().unblank_screen()
         self.shown_at = time.monotonic()
         self._raise_show()

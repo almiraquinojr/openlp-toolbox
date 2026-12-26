@@ -45,12 +45,21 @@ class HiddenVideo(Tweak):
     is_on_by_default = True
 
     def title(self):
+        """
+        What it is called in the settings.
+        """
         return translate('TweaksPlugin', 'Theme background videos come back after a hidden screen')
 
     def description(self):
+        """
+        When it helps, for the settings.
+        """
         return translate('TweaksPlugin', 'After a black screen or the desktop.')
 
     def apply(self):
+        """
+        Have OpenLP tell this tweak when an item is hidden, and the media controller about more kinds of items.
+        """
         self.media_controller = Registry().get('media_controller')
         self.functions = []
         for name in OTHERS:
@@ -62,6 +71,9 @@ class HiddenVideo(Tweak):
             Registry().register_function(event, function)
 
     def remove(self):
+        """
+        Leave hiding to OpenLP again.
+        """
         for event, function in self.functions:
             Registry().remove_function(event, function)
 

@@ -44,6 +44,9 @@ class TweaksTab(SettingsTab):
         super().__init__(parent, title, visible_title, icon_path)
 
     def setup_ui(self):
+        """
+        Add a check box with a description for each tweak.
+        """
         self.setObjectName('TweaksTab')
         super().setup_ui()
         self.tweaks_group_box = QtWidgets.QGroupBox(self.left_column)
@@ -70,6 +73,9 @@ class TweaksTab(SettingsTab):
         self.right_layout.addStretch()
 
     def retranslate_ui(self):
+        """
+        Fill in the texts, with a link to the README for each tweak.
+        """
         self.tweaks_group_box.setTitle(translate('TweaksPlugin.TweaksTab', 'Tweaks to Apply'))
         for tweak in self.tweaks:
             self.check_boxes[tweak.key].setText(tweak.title())
@@ -78,10 +84,16 @@ class TweaksTab(SettingsTab):
                 more=translate('TweaksPlugin.TweaksTab', 'Learn more')))
 
     def load(self):
+        """
+        Show what is in the settings.
+        """
         for tweak in self.tweaks:
             self.check_boxes[tweak.key].setChecked(self.settings.value(tweak.setting()))
 
     def save(self):
+        """
+        Save the choices, and have the plugin follow them once all settings are saved.
+        """
         for tweak in self.tweaks:
             self.settings.setValue(tweak.setting(), self.check_boxes[tweak.key].isChecked())
         self.settings_form.register_post_process('tweaks_config_updated')

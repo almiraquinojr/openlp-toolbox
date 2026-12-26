@@ -40,19 +40,21 @@ from openlp.core.ui.style import is_ui_theme_dark
 from openlp.core.version import get_version
 
 from .lib.hiddenvideo import HiddenVideo
+from .lib.medialoop import MediaLoop
+from .lib.serviceupdate import ServiceUpdate
 from .lib.themevideo import ThemeVideo
 from .lib.tweakstab import TweaksTab
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 # The 3.1.x releases this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
 FIRST_SUPPORTED_PATCH = 7
 
 # In the order of the settings tab
-TWEAKS = [ThemeVideo, HiddenVideo]
+TWEAKS = [ThemeVideo, MediaLoop, HiddenVideo, ServiceUpdate]
 
 # Settings.value() raises KeyError for unknown keys, and State reads the status while the plugin is constructed
 Settings.extend_default_settings({
@@ -79,6 +81,9 @@ class TweaksPlugin(Plugin):
     Applies the tweaks the user chose.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin.
+        """
         super().__init__('tweaks', settings_tab_class=TweaksTab, version=__version__)
         self.weight = -1
         self.tweaks = [tweak() for tweak in TWEAKS]
@@ -92,13 +97,24 @@ class TweaksPlugin(Plugin):
         State().update_pre_conditions('tweaks', self.check_pre_conditions())
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on a supported OpenLP.
+        """
         return is_supported(get_version()['version'])
 
     def create_settings_tab(self, parent):
+        """
+        Make the page in the settings, which has to know the tweaks.
+
+        :param parent: The settings window.
+        """
         self.settings_tab = self.settings_tab_class(parent, self.name, self.get_visible_name(), self.icon_path,
                                                     self.tweaks)
 
     def initialise(self):
+        """
+        Apply the tweaks that the user wants.
+        """
         super().initialise()
         self.update_tweaks()
 
@@ -129,6 +145,9 @@ class TweaksPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('TweaksPlugin', '<strong>Tweaks</strong><br />Small corrections of OpenLP. Choose which ones '
                          'to apply in <em>Settings &gt; Configure OpenLP &gt; Tweaks</em>.')
 

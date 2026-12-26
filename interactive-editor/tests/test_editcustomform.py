@@ -47,19 +47,18 @@ def _saved(form):
 
 @pytest.fixture
 def form(settings, state):
-    """The custom slides form, with the plugin active and no real preview display"""
+    """The custom slides form, with the plugin active"""
     main_window = QtWidgets.QMainWindow()
     Registry().register('main_window', main_window)
     Registry().register('theme_manager', MagicMock(get_global_theme=Theme, get_theme_data=lambda name: Theme()))
     Registry().register('interactive_editor_plugin', MagicMock(is_active=MagicMock(return_value=True)))
     settings.extend_default_settings({'interactive_editor/interactive mode': False,
                                       'interactive_editor/custom interactive mode': False,
-                                      'interactive_editor/custom geometry': QtCore.QByteArray(),
+                                      'interactive_editor/custom window': QtCore.QByteArray(),
                                       'interactive_editor/custom split': QtCore.QByteArray(),
                                       'interactive_editor/text size': 150})
     edit_form = InteractiveEditCustomForm(MagicMock(), main_window, MagicMock())
     assert edit_form.has_interactive_mode
-    edit_form.interactive_editor.setup_preview = MagicMock()
     yield edit_form
     edit_form.interactive_editor.cleanup()
     edit_form.close()
@@ -72,44 +71,68 @@ def _load(form, texts, preview=False):
 
 def test_toggle_round_trip_and_choice_is_saved(form, settings):
     """The slides survive switching modes, and the mode is remembered apart from the song editor's"""
+    # GIVEN: Custom slides in the list
     _load(form, SLIDES)
+
+    # WHEN: The user goes to the interactive editor
     form.interactive_mode_button.click()
+
+    # THEN: That is remembered, but not for songs
     assert form.is_interactive and form.interactive_mode_button.isChecked()
     assert settings.value('interactive_editor/custom interactive mode') is True
     assert settings.value('interactive_editor/interactive mode') is False
+
+    # WHEN: The user goes back
     form.classic_mode_button.click()
+
+    # THEN: The slides are the same
     assert not form.is_interactive and form._slide_texts() == SLIDES
 
 
 def test_save_from_interactive_mode(form):
     """Saving without an edit writes the same slides, with their empty lines"""
+    # GIVEN: Custom slides in the interactive editor
     _load(form, SLIDES)
     form.on_mode_toggle()
+
+    # WHEN: They are saved
     form.accept()
+
+    # THEN: They are the same
     assert _saved(form) == SLIDES
     assert not form.is_interactive
 
 
 def test_save_an_edit(form):
+    # GIVEN: Custom slides in the interactive editor
     _load(form, ['One\n\ntwo'])
     form.on_mode_toggle()
     editor = form.interactive_editor
+
+    # WHEN: A slide is added, and they are previewed
     editor.text_edit.moveCursor(editor.text_edit.textCursor().End)
     editor.insert_slide_split()
     editor.text_edit.insertPlainText('New')
     form.on_preview_button_clicked()
+
+    # THEN: It is saved with the others
     assert _saved(form) == ['One\n\ntwo', 'New']
 
 
 @pytest.mark.parametrize('typed, saved', [('', None), ('  ', None), ('Hello', ['Hello'])])
 def test_new_custom_slides(form, typed, saved):
     """New slides need some text: OpenLP's own message says so"""
+    # GIVEN: A new item with some text or none
     form.load_custom(0)
     form.title_edit.setText('New')
     form.on_mode_toggle()
     form.interactive_editor.text_edit.setPlainText(typed)
+
+    # WHEN: It is saved
     with patch('openlp.plugins.custom.forms.editcustomform.critical_error_message_box') as mocked_error:
         assert bool(form.save_custom()) is bool(saved)
+
+    # THEN: It only works with text, and OpenLP says so when there is none
     assert mocked_error.called is not bool(saved)
     if saved:
         assert _saved(form) == saved
@@ -117,25 +140,39 @@ def test_new_custom_slides(form, typed, saved):
 
 def test_a_single_empty_slide_is_kept(form):
     """An empty slide that was there already can be saved"""
+    # GIVEN: An item with one empty slide
     _load(form, [''])
     form.on_mode_toggle()
+
+    # WHEN: It is saved in the interactive editor
+    # THEN: It is the same
     assert form.save_custom() and _saved(form) == ['']
 
 
 def test_slides_the_editor_would_change_stay_in_the_list(form):
     """A slide with a line that would split it is left to OpenLP's list"""
+    # GIVEN: A slide with a line that is a split in the editor
     _load(form, ['One\n[===]\ntwo'])
+
+    # WHEN: The user goes to the interactive editor
     with patch('interactiveeditor.lib.editorform.critical_error_message_box') as mocked_error:
         form.interactive_mode_button.click()
+
+    # THEN: There is a message, and the list stays with the same slide
     mocked_error.assert_called_once()
     assert not form.is_interactive and form.classic_mode_button.isChecked()
     assert form._slide_texts() == ['One\n[===]\ntwo']
 
 
 def test_reopens_in_interactive_mode(form, settings, qtbot):
+    # GIVEN: The interactive editor was used last
     settings.setValue('interactive_editor/custom interactive mode', True)
+
+    # WHEN: The form opens
     _load(form, SLIDES)
     form.show()
+
+    # THEN: It is in the interactive editor
     qtbot.waitUntil(lambda: form.is_interactive)
     assert form.editor_toolbar.isVisible() and not form.slide_list_view.isVisible()
     assert form.interactive_editor.get_slides() == SLIDES
@@ -143,41 +180,83 @@ def test_reopens_in_interactive_mode(form, settings, qtbot):
 
 def test_inactive_plugin(form, settings):
     """With the plugin inactive the form is OpenLP's own"""
+    # GIVEN: The interactive editor was used last, but the plugin is switched off
     settings.setValue('interactive_editor/custom interactive mode', True)
     Registry().get('interactive_editor_plugin').is_active.return_value = False
+
+    # WHEN: The form opens
     form.show()
     QtWidgets.QApplication.processEvents()
+
+    # THEN: It is OpenLP's own
     assert not form.is_interactive and not form.mode_switch.isVisible() and form.slide_list_view.isVisible()
 
 
 @pytest.mark.parametrize('close, restore', [('reject', True), ('close', True), ('accept', False)])
 def test_closing_ends_the_preview_link(form, close, restore):
     """However the form is closed, only a saved edit stays in Preview"""
+    # GIVEN: A form that is linked to the preview, with an edit
     _load(form, SLIDES)
     link = form._preview_link = MagicMock()
     form.show()
     form.on_mode_toggle()
     form.interactive_editor.refresh_slides()
     assert link.update.call_args[0][0] == SLIDES
+
+    # WHEN: It is closed in one of the ways
     getattr(form, close)()
+
+    # THEN: The preview only keeps the edit when it was saved
     link.finish.assert_called_once_with(restore=restore)
     assert form._preview_link is None and not form.is_interactive
 
 
 @pytest.mark.parametrize('preview', [True, False])
 def test_link_only_when_opened_from_preview(form, preview):
+    # GIVEN: A form that is opened from the preview, or not
     Registry().register('preview_controller', MagicMock(is_live=False))
+
+    # WHEN: It loads the slides
     _load(form, SLIDES, preview)
+
+    # THEN: It is only linked to the preview when it comes from there
     assert (form._preview_link is not None) is preview
 
 
 def test_failed_setup_leaves_the_normal_form(settings, state):
     """If the interactive mode cannot be built, the form still works as OpenLP's own"""
+    # GIVEN: An interactive editor that cannot be made
     main_window = QtWidgets.QMainWindow()
+
+    # WHEN: The form opens
     with patch('interactiveeditor.lib.editcustomform.CustomEditorWidget', side_effect=RuntimeError):
         form = InteractiveEditCustomForm(MagicMock(), main_window, MagicMock())
     _load(form, SLIDES, True)
     form.show()
+
+    # THEN: It is OpenLP's own
     assert not form.has_interactive_mode and form.slide_list_view.isVisible()
+
+    # WHEN: The slides are saved
     form.accept()
+
+    # THEN: They are the same
     assert _saved(form) == SLIDES
+
+
+def test_backgrounds_are_saved_with_the_slides(form):
+    # GIVEN: Custom slides, of which one gets a background
+    _load(form, SLIDES)
+    form.custom_slide.id = 1
+    form.on_mode_toggle()
+    form.interactive_editor.refresh_slides()
+    form.interactive_editor.set_slide_background(1, 'only', 'color:#0000ff')
+
+    # WHEN: They are saved, and loaded again
+    assert form.save_custom()
+    _load(form, SLIDES)
+    form.on_mode_toggle()
+    form.on_mode_toggle()
+
+    # THEN: That slide has it
+    assert [part.background for part in form.interactive_editor.get_parts()] == [None, 'color:#0000ff', None]

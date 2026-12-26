@@ -16,6 +16,8 @@ PLUGIN_FILES = [
     'wps-office/wpsoffice/wpsofficeplugin.py',
     'service-automation/serviceautomation/serviceautomationplugin.py',
     'tweaks/tweaks/tweaksplugin.py',
+    'stage-designer/stagedesigner/stagedesignerplugin.py',
+    'theme-designer/themedesigner/themedesignerplugin.py',
     'toolbox-updates/toolboxupdates/toolboxupdatesplugin.py',
 ]
 RELEASE_TAG = re.compile(r'\d{4}\.\d\d\.\d\d(\.\d+)?')
@@ -23,14 +25,26 @@ VERSION_LINE = re.compile(r"^__version__ = '(\d+(?:\.\d+)*)'", re.MULTILINE)
 
 
 def git(*arguments):
+    """
+    Run git, and return what it prints.
+    """
     return subprocess.run(['git', *arguments], check=True, capture_output=True, encoding='utf-8').stdout
 
 
 def as_numbers(version):
+    """
+    A version or a date as a list of numbers, to compare it with another one.
+    """
     return [int(number) for number in version.split('.')]
 
 
 def read_version(code, path):
+    """
+    The ``__version__`` in the code of a plugin.
+
+    :param code: The text of the plugin's file.
+    :param path: Where that is, for the message when it has no version.
+    """
     match = VERSION_LINE.search(code)
     if not match:
         raise SystemExit(f'No __version__ like 1.2.3 in {path}')
@@ -66,6 +80,9 @@ def raised_plugins(last_tag):
 
 
 def main():
+    """
+    Print the build date, and whether a release is due.
+    """
     tags = [tag for tag in git('tag', '--list').splitlines() if RELEASE_TAG.fullmatch(tag)]
     is_due = not tags or bool(raised_plugins(max(tags, key=as_numbers)))
     print('build_date=' + next_build_date(datetime.now(timezone.utc).strftime('%Y.%m.%d'), tags))

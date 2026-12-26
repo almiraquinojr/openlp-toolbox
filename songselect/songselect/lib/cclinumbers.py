@@ -88,6 +88,9 @@ def read_link(text):
 
 
 def _names(lines):
+    """
+    The names in lines with commas between them, each once. A suffix such as "Jr." stays with its name.
+    """
     names = []
     for name in ','.join(lines).split(','):
         name = ' '.join(name.split())

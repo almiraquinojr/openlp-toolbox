@@ -26,6 +26,7 @@ import qtawesome as qta
 from openlp.core.ui.icons import UiIcons
 
 ICONS = {
+    'background': 'mdi.image',
     'formatting_tags': 'mdi.tag-multiple-outline',
     'insert_section': 'mdi.playlist-plus',
     'interactive_edit': 'mdi.monitor-edit',
@@ -33,13 +34,16 @@ ICONS = {
     'split_slide': 'mdi.format-page-break',
     'text_larger': 'mdi.format-font-size-increase',
     'text_smaller': 'mdi.format-font-size-decrease',
+    'video': 'mdi.movie-outline',
 }
 
 
-def editor_icon(name):
+def editor_icon(name, **options):
     """
     One of the editor's icons, from the qtawesome fonts bundled with OpenLP.
+
+    :param options: Options of ``qtawesome.icon``, such as ``color``
     """
     # First, as it sets qtawesome's default colour from OpenLP's light or dark palette
     UiIcons()
-    return qta.icon(ICONS[name])
+    return qta.icon(ICONS[name], **options)

@@ -57,8 +57,7 @@ def _cell(text, colors, number_color, number, mark):
 
 def render_rows(rows, dark=True):
     """
-    Render :func:`~.songdiff.compare_songs` rows as an HTML table for a :class:`QTextBrowser`: this computer's
-    version on the left, the other on the right.
+    Render :func:`~.songdiff.compare_songs` rows as an HTML table for a :class:`QTextBrowser`.
     """
     palette = DARK_COLORS if dark else LIGHT_COLORS
     parts = ['<table width="100%" cellspacing="0" cellpadding="2" style="font-family: Consolas, \'Courier New\', '
@@ -91,6 +90,13 @@ class ConflictDialog(QtWidgets.QDialog):
     raises :class:`~.sync.SyncError` when it cannot.
     """
     def __init__(self, parent, conflicts, resolve, instance):
+        """
+        :param parent: The window it belongs to.
+        :param conflicts: Each :class:`~.sync.Conflict` to resolve.
+        :param resolve: Called with a conflict and a :class:`~.sync.Choice`. It raises a ``SyncError`` when that
+            fails.
+        :param instance: The name of this computer.
+        """
         super().__init__(parent)
         self.conflicts = list(conflicts)
         self.resolve = resolve
@@ -163,12 +169,23 @@ class ConflictDialog(QtWidgets.QDialog):
 
     @property
     def current(self):
+        """
+        The conflict that is shown.
+        """
         return self.conflicts[self.index]
 
     def _is_dark(self):
+        """
+        Whether OpenLP has a dark theme.
+        """
         return self.palette().color(QtGui.QPalette.Base).lightness() < 128
 
     def show_conflict(self, index):
+        """
+        Show a conflict, without a choice made yet.
+
+        :param index: Its place in the list. The nearest is shown when there is none.
+        """
         self.index = max(0, min(index, len(self.conflicts) - 1))
         conflict = self.current
         other = conflict.remote_computer or translate('SongSyncPlugin.ConflictDialog', 'Another computer')
@@ -225,6 +242,9 @@ class ConflictDialog(QtWidgets.QDialog):
         self.update_buttons()
 
     def choice(self):
+        """
+        The :class:`~.sync.Choice` the user made, or None.
+        """
         if self.mine_radio.isChecked():
             return Choice.KEEP_MINE
         if self.theirs_radio.isChecked():
@@ -234,11 +254,17 @@ class ConflictDialog(QtWidgets.QDialog):
         return None
 
     def update_buttons(self, *_args):
+        """
+        Only let the user do what is possible now.
+        """
         self.previous_button.setEnabled(self.index > 0)
         self.next_button.setEnabled(self.index < len(self.conflicts) - 1)
         self.apply_button.setEnabled(self.choice() is not None)
 
     def apply(self):
+        """
+        Resolve the conflict that is shown as the user chose, and show the next. The window closes after the last.
+        """
         choice = self.choice()
         if choice is None:
             return

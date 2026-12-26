@@ -84,15 +84,23 @@ sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
 PYTHON
 
 source_of() {
+    # With the code that plugins share, as they are shipped
+    if [ -d "$sandbox/sources/$1" ]; then echo "$sandbox/sources/$1"; return; fi
     case $1 in
         songselect) echo "$repo/songselect/songselect" ;;
         interactiveeditor) echo "$repo/interactive-editor/interactiveeditor" ;;
         songsync) echo "$repo/songsync/songsync" ;;
         serviceautomation) echo "$repo/service-automation/serviceautomation" ;;
         tweaks) echo "$repo/tweaks/tweaks" ;;
+        stagedesigner) echo "$repo/stage-designer/stagedesigner" ;;
+        themedesigner) echo "$repo/theme-designer/themedesigner" ;;
         toolboxupdates) echo "$repo/toolbox-updates/toolboxupdates" ;;
     esac
 }
+mkdir "$sandbox/sources"
+for name in interactiveeditor stagedesigner themedesigner; do
+    "$python" "$repo/installer/bundle.py" "$(source_of "$name")" "$sandbox/sources/$name"
+done
 # Exactly these plugins and Toolbox Updates are there, each with exactly the files of the repository
 has_exactly() {
     local name
@@ -145,7 +153,7 @@ data_folder_shown() { run --show; printf '%s\n' "$output" | sed -n 's/^Data fold
 echo 'First install, no OpenLP data yet'
 run --unattended
 check 'it succeeds' same "$code" 0
-check 'all plugins are installed' has_exactly songselect interactiveeditor songsync serviceautomation tweaks
+check 'all plugins are installed' has_exactly songselect interactiveeditor songsync serviceautomation tweaks stagedesigner themedesigner
 check 'nothing to back up, no backup made' same "$(backup_count)" 0
 
 check 'it knows its build date' holds "$("$BASH" "$setup" --help)" 'OpenLP Toolbox (2026.12.23.1)'
@@ -169,12 +177,12 @@ check 'the list shows the newer version' holds "$output" "SongSync ${songsync_ve
 for version in 0.0.99 "$songsync_version" nonsense; do
     set_version "$version"
     run --unattended
-    check "$version is replaced" has_exactly songselect interactiveeditor songsync serviceautomation tweaks
+    check "$version is replaced" has_exactly songselect interactiveeditor songsync serviceautomation tweaks stagedesigner themedesigner
 done
 set_version 99.0.0
 run --plugins songselect,interactiveeditor
 check 'a newer one can still be removed' has_exactly songselect interactiveeditor
-run --plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks
+run --plugins songselect,interactiveeditor,songsync,serviceautomation,tweaks,stagedesigner,themedesigner
 
 echo 'Choosing plugins'
 add_leftovers songsync

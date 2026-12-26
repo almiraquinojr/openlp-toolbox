@@ -1,0 +1,25 @@
+/* Made by Stage Designer, and replaced when the stage is saved. Put your own rules in custom.css. */
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+.sd-stage { position: absolute; left: 0; top: 0; overflow: hidden; -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+.sd-stage.sd-hidden { opacity: 0; }
+.sd-block { position: absolute; }
+.sd-block.sd-off { opacity: 0; visibility: hidden; }
+.sd-inner, .sd-box { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.sd-box { -webkit-box-sizing: border-box; box-sizing: border-box; }
+.sd-clip { position: absolute; overflow: hidden; }
+.sd-content { position: absolute; left: 0; right: 0; top: 0; }
+.sd-line { min-height: 1em; white-space: pre-wrap; word-wrap: break-word; }
+.sd-caps { text-transform: uppercase; }
+.sd-back { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: .06em .28em; }
+.sd-word { display: inline-block; white-space: nowrap; }
+.sd-part { display: inline-block; white-space: pre; vertical-align: bottom; }
+.sd-chord { display: block; font-weight: bold; padding-right: .35em; height: 1.25em; line-height: 1.25em; text-align: left; }
+.sd-tag { font-weight: bold; }
+.sd-chunk { margin-bottom: .5em; }
+.sd-item { white-space: pre-wrap; }
+.sd-picture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+@-webkit-keyframes sd-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sd-in { from { opacity: 0; } to { opacity: 1; } }
+@-webkit-keyframes sd-flash { 50% { opacity: .15; } }
+@keyframes sd-flash { 50% { opacity: .15; } }
+.sd-flash { -webkit-animation: sd-flash 1s linear infinite; animation: sd-flash 1s linear infinite; }

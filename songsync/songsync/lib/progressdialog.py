@@ -31,12 +31,18 @@ from .sync import Stage
 class _Call(QtCore.QThread):
     """Runs ``function()`` on its own thread and keeps the outcome."""
     def __init__(self, function):
+        """
+        :param function: What to run. It takes no arguments.
+        """
         super().__init__()
         self.function = function
         self.result = None
         self.error = None
 
     def run(self):
+        """
+        Run the function, and keep its result or error for the thread that waits.
+        """
         try:
             self.result = self.function()
         except Exception as error:
@@ -51,6 +57,9 @@ class ProgressDialog(QtWidgets.QDialog):
     :meth:`show_progress` handles pending events and :meth:`wait_for` moves slow calls to another thread.
     """
     def __init__(self, parent):
+        """
+        :param parent: The window it belongs to.
+        """
         super().__init__(parent)
         self.setObjectName('ProgressDialog')
         self.setWindowTitle(translate('SongSyncPlugin.ProgressDialog', 'Sync Songs'))
@@ -66,12 +75,18 @@ class ProgressDialog(QtWidgets.QDialog):
         layout.addWidget(self.progress_bar)
 
     def __enter__(self):
+        """
+        Show the window.
+        """
         self.show_progress(Stage.CONNECTING)
         self.show()
         QtWidgets.QApplication.processEvents()
         return self
 
     def __exit__(self, *_exc_info):
+        """
+        The sync is over, or failed: the window goes away.
+        """
         self.hide()
         self.deleteLater()
 
@@ -90,6 +105,8 @@ class ProgressDialog(QtWidgets.QDialog):
             text = translate('SongSyncPlugin.ProgressDialog', 'Receiving changes...')
             if done:
                 text = translate('SongSyncPlugin.ProgressDialog', 'Receiving changes... {done}').format(done=done)
+        elif stage == Stage.COMPARING:
+            text = translate('SongSyncPlugin.ProgressDialog', 'Comparing your changes with the server...')
         elif stage == Stage.PREPARING:
             text = translate('SongSyncPlugin.ProgressDialog',
                              'Preparing songs to send... {done} of {total}').format(done=done, total=total)

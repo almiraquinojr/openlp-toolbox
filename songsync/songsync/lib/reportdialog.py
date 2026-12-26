@@ -57,10 +57,15 @@ def describe(kind):
         Change.CONFLICT: translate('SongSyncPlugin.ReportDialog', 'Conflict: changed on both'),
         Change.RETRY: translate('SongSyncPlugin.ReportDialog', 'Changed elsewhere meanwhile: next sync'),
         Change.FAILED: translate('SongSyncPlugin.ReportDialog', 'Could not import'),
+        Change.HELD: translate('SongSyncPlugin.ReportDialog', 'Not sent: kept for later'),
+        Change.DISCARDED: translate('SongSyncPlugin.ReportDialog', 'Change discarded here'),
     }.get(kind, kind)
 
 
 def entry_icon(kind):
+    """
+    The icon for a kind of :class:`~.sync.Change`.
+    """
     if kind in (Change.RECEIVED_DELETE, Change.SENT_DELETE):
         return qta.icon('mdi.delete', color=DELETE_COLOR)
     if kind in (Change.RECEIVED_RESTORE, Change.SENT_RESTORE):
@@ -71,6 +76,10 @@ def entry_icon(kind):
         return qta.icon('mdi.upload', color=SENT_COLOR)
     if kind == Change.FAILED:
         return qta.icon('mdi.close-circle', color=ERROR_COLOR)
+    if kind == Change.HELD:
+        return qta.icon('mdi.clock-outline', color=WARNING_COLOR)
+    if kind == Change.DISCARDED:
+        return qta.icon('mdi.undo', color=DELETE_COLOR)
     return qta.icon('mdi.alert', color=WARNING_COLOR)
 
 
@@ -89,6 +98,13 @@ class SyncReportDialog(QtWidgets.QDialog):
     ``resolve_requested`` set.
     """
     def __init__(self, parent, report, server_url, instance, finished_at):
+        """
+        :param parent: The window it belongs to.
+        :param report: The :class:`~.sync.SyncReport` of the sync.
+        :param server_url: The address of the server.
+        :param instance: The name of this computer.
+        :param finished_at: When the sync was done.
+        """
         super().__init__(parent)
         self.report = report
         self.resolve_requested = False
@@ -115,6 +131,9 @@ class SyncReportDialog(QtWidgets.QDialog):
                 if conflicts == 1 else translate('SongSyncPlugin.ReportDialog',
                                                  'Sync complete: {count} songs need a decision').format(count=conflicts)
             self.title_label.setText(text)
+        elif report.cancelled:
+            self.title_label.setText(translate('SongSyncPlugin.ReportDialog',
+                                               'Changes received. Nothing was sent.'))
         else:
             self.title_label.setText(translate('SongSyncPlugin.ReportDialog', 'Sync complete'))
         self.details_label = QtWidgets.QLabel(
@@ -189,6 +208,9 @@ class SyncReportDialog(QtWidgets.QDialog):
 
     @staticmethod
     def _tab_label(tab, count):
+        """
+        The name of a tab, with the number of songs in it.
+        """
         label = {
             'all': translate('SongSyncPlugin.ReportDialog', 'All'),
             'received': translate('SongSyncPlugin.ReportDialog', 'Received'),
@@ -198,12 +220,22 @@ class SyncReportDialog(QtWidgets.QDialog):
         return f'{label} ({count})'
 
     def entries_for_tab(self, index):
+        """
+        The entries of the log for a tab.
+
+        :param index: The place of the tab.
+        """
         kinds = TAB_KINDS[TABS[index]]
         # Conflicts first: they are what needs attention.
         entries = sorted(self.report.entries, key=lambda entry: entry.kind != Change.CONFLICT)
         return [entry for entry in entries if kinds is None or entry.kind in kinds]
 
     def show_tab(self, index):
+        """
+        Fill the list with the entries of a tab.
+
+        :param index: The place of the tab.
+        """
         self.log_tree.clear()
         entries = self.entries_for_tab(index)
         for entry in entries:
@@ -227,8 +259,14 @@ class SyncReportDialog(QtWidgets.QDialog):
         return '\n'.join(lines)
 
     def copy_log(self):
+        """
+        Put the whole log on the clipboard.
+        """
         QtWidgets.QApplication.clipboard().setText(self.log_text())
 
     def on_resolve(self):
+        """
+        Close the window, and have the plugin open the one for the conflicts.
+        """
         self.resolve_requested = True
         self.accept()

@@ -47,6 +47,12 @@ class NoticeBar(QtWidgets.QFrame):
     screen the audience sees.
     """
     def __init__(self, parent, on_cancel):
+        """
+        It is hidden until there is something to announce.
+
+        :param parent: The service manager.
+        :param on_cancel: Called when the user does not want the item to start.
+        """
         super().__init__(parent)
         self.setObjectName('schedule_notice')
         self.setStyleSheet('#schedule_notice, #schedule_notice QLabel { background: #ffc83d; color: black; }')
@@ -86,9 +92,15 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         self.notice = None
 
     def now(self):
+        """
+        The time it is. Tests replace this.
+        """
         return datetime.now()
 
     def start(self):
+        """
+        Look at the clock from now on, and add the notice above the service.
+        """
         self.last = self.now()
         self.notice = NoticeBar(self.service_manager, self.on_cancel)
         layout = self.service_manager.layout
@@ -96,6 +108,9 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         self.timer.start()
 
     def stop(self):
+        """
+        Stop looking at the clock, and take the notice away.
+        """
         self.timer.stop()
         self.notice.hide()
         self.service_manager.layout.removeWidget(self.notice)
@@ -103,6 +118,9 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         self.notice = None
 
     def on_tick(self):
+        """
+        Start the item whose time has come since the last time, and announce the one that is next.
+        """
         # Showing an item lets OpenLP handle other events, such as this timer
         if self.is_starting:
             return
@@ -132,6 +150,14 @@ class Scheduler(QtCore.QObject, RegistryProperties):
 
     @staticmethod
     def can_start(moment, item, now):
+        """
+        Whether an item can still start: not long after its time, as when the computer has slept, and only when OpenLP
+        can show it.
+
+        :param moment: When it had to start.
+        :param item: The service item.
+        :param now: The time it is.
+        """
         if now - moment > MAX_LATE:
             log.warning('An item did not start at %s, as it is %s now', moment, now)
             return False
@@ -155,12 +181,20 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         self.notice.show()
 
     def on_cancel(self):
+        """
+        Do not start the item that is announced, this time.
+        """
         if self.announced is not None:
             moment, item = self.announced
             self.cancelled.add((item.unique_identifier, moment))
             self.announce(None, None)
 
     def go_live(self, item):
+        """
+        Make an item live, unless it is already.
+
+        :param item: The service item.
+        """
         log.info('It is time for an item: %s', get_start(item))
         self.is_starting = True
         try:

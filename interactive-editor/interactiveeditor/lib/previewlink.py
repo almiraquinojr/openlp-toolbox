@@ -26,9 +26,10 @@ import logging
 
 from openlp.plugins.songs.lib import VerseType
 
-log = logging.getLogger(__name__)
+from .backgrounds import FORCED_SPLIT, set_slide_backgrounds
+from .lyricsformatting import uppercase_song
 
-FORCED_SPLIT = '[--}{--]'
+log = logging.getLogger(__name__)
 
 
 class PreviewLink:
@@ -57,13 +58,14 @@ class PreviewLink:
         """
         raise NotImplementedError
 
-    def update(self, content, theme_name, slide_index=0):
+    def update(self, content, theme_name, slide_index=0, parts=()):
         """
         Show the text as it is now.
 
         :param content: The content of the interactive editor
         :param theme_name: The name of the item's theme
         :param slide_index: The slide to select
+        :param parts: The parts of the text with their backgrounds, as Part
         """
         if self.finished:
             return
@@ -72,11 +74,12 @@ class PreviewLink:
             # Something else was sent to Preview meanwhile (Save & Preview does that): leave it there from now on
             self.finished = True
             return
-        to_show = (list(content), theme_name)
+        to_show = (list(content), theme_name, list(parts))
         if to_show != self.shown:
             item = copy.copy(self.original)
             item.slides = []
             self._add_slides(item, content)
+            set_slide_backgrounds(item.slides, parts)
             if theme_name:
                 item.theme = theme_name
             item.render_text_items()
@@ -104,6 +107,12 @@ class PreviewLink:
             self._show(self.original, self.original_row)
 
     def _show(self, item, slide_index):
+        """
+        Put an item in the Preview panel.
+
+        :param item: The service item.
+        :param slide_index: The slide to go to.
+        """
         controller = self.controller
         previous_theme = controller.service_item.theme
         controller.service_item = item
@@ -116,6 +125,9 @@ class PreviewLink:
         self._select(slide_index)
 
     def _select(self, slide_index):
+        """
+        Go to a slide, if it is there.
+        """
         if 0 <= slide_index < self.controller.preview_widget.slide_count():
             self.controller.preview_widget.change_slide(slide_index)
             self.controller.preview_display.go_to_slide(slide_index)
@@ -126,13 +138,18 @@ class SongPreviewLink(PreviewLink):
     Shows a song. The content is a list of (verse_def, verse_text) tuples.
     """
     def _add_slides(self, item, content):
-        uppercase = item.settings.value('songs/uppercase songs')
+        """
+        Add the verses of a song to an item, as OpenLP does.
+
+        :param item: The service item.
+        :param content: The (label, text) pair of each verse.
+        """
         for verse_def, verse_text in content:
             label = '{tag}{num}'.format(tag=VerseType.translated_tag(verse_def[0]).upper(), num=verse_def[1:])
             for text in verse_text.split(FORCED_SPLIT):
                 text = text.strip()
                 if text:
-                    item.add_from_text('{uc}' + text + '{/uc}' if uppercase else text, label)
+                    item.add_from_text(uppercase_song(text), label)
 
 
 class CustomPreviewLink(PreviewLink):
@@ -140,5 +157,11 @@ class CustomPreviewLink(PreviewLink):
     Shows custom slides. The content is a list with the text of each slide.
     """
     def _add_slides(self, item, content):
+        """
+        Add custom slides to an item, as OpenLP does.
+
+        :param item: The service item.
+        :param content: The text of each slide.
+        """
         for text in content:
             item.add_from_text(text)

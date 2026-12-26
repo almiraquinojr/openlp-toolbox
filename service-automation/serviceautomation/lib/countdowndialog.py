@@ -96,6 +96,9 @@ class CountdownDialog(QtWidgets.QDialog):
         self.on_kind_changed()
 
     def on_kind_changed(self):
+        """
+        Only let the user set what the chosen kind of countdown uses, and not one that takes no time.
+        """
         is_until = self.until_button.isChecked()
         self.time_edit.setEnabled(is_until)
         self.minutes_spin_box.setEnabled(not is_until)
@@ -103,6 +106,9 @@ class CountdownDialog(QtWidgets.QDialog):
         self.button_box.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(is_until or self.duration() > 0)
 
     def duration(self):
+        """
+        The number of seconds that was entered.
+        """
         return self.minutes_spin_box.value() * 60 + self.seconds_spin_box.value()
 
     def theme(self):

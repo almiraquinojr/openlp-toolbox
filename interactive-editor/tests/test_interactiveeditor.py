@@ -27,8 +27,8 @@ from unittest.mock import MagicMock, patch
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
 
 from interactiveeditor.lib.interactiveeditor import find_sections, find_slide_splits, join_section_lines, short_tag
-from interactiveeditor.lib.slideeditor import FORCED, OPTIONAL, EditorSlide, SlideSplit, render_thumbnail, \
-    _slide_numbers_text
+from interactiveeditor.lib.slideeditor import FORCED, OPTIONAL, EditorSlide, SlideSplit
+from interactiveeditor.lib.slidegrid import _slide_numbers_text, render_thumbnail
 from interactiveeditor.lib.verselabels import TAG_COLORS, from_visual_tag, to_visual_tag
 from openlp.core.lib.theme import Theme
 from openlp.plugins.songs.lib import VerseType
@@ -44,78 +44,150 @@ class TestVerseTypeVisualTag:
     """Tests for to_visual_tag() and from_visual_tag()"""
 
     def test_to_visual_tag_verse(self):
+        # GIVEN: OpenLP's tag for the first verse
+        # WHEN: Its label is made
         result = to_visual_tag('v', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Verse 1]'
 
     def test_to_visual_tag_chorus(self):
+        # GIVEN: OpenLP's tag for the first chorus
+        # WHEN: Its label is made
         result = to_visual_tag('c', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Chorus 1]'
 
     def test_to_visual_tag_bridge(self):
+        # GIVEN: OpenLP's tag for the second bridge
+        # WHEN: Its label is made
         result = to_visual_tag('b', '2')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Bridge 2]'
 
     def test_to_visual_tag_pre_chorus(self):
+        # GIVEN: OpenLP's tag for a pre-chorus
+        # WHEN: Its label is made
         result = to_visual_tag('p', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Pre-Chorus 1]'
 
     def test_to_visual_tag_intro(self):
+        # GIVEN: OpenLP's tag for an intro
+        # WHEN: Its label is made
         result = to_visual_tag('i', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Intro 1]'
 
     def test_to_visual_tag_ending(self):
+        # GIVEN: OpenLP's tag for an ending
+        # WHEN: Its label is made
         result = to_visual_tag('e', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Ending 1]'
 
     def test_to_visual_tag_other(self):
+        # GIVEN: OpenLP's tag for another section
+        # WHEN: Its label is made
         result = to_visual_tag('o', '1')
+
+        # THEN: It is the one shown in the editor
         assert result == '[Other 1]'
 
     def test_from_visual_tag_verse(self):
+        # GIVEN: The label of a verse
+        # WHEN: It is read
         result = from_visual_tag('[Verse 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('v', '1')
 
     def test_from_visual_tag_chorus(self):
+        # GIVEN: The label of the second chorus
+        # WHEN: It is read
         result = from_visual_tag('[Chorus 2]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('c', '2')
 
     def test_from_visual_tag_bridge(self):
+        # GIVEN: The label of a bridge
+        # WHEN: It is read
         result = from_visual_tag('[Bridge 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('b', '1')
 
     def test_from_visual_tag_pre_chorus(self):
+        # GIVEN: The label of a pre-chorus
+        # WHEN: It is read
         result = from_visual_tag('[Pre-Chorus 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('p', '1')
 
     def test_from_visual_tag_intro(self):
+        # GIVEN: The label of an intro
+        # WHEN: It is read
         result = from_visual_tag('[Intro 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('i', '1')
 
     def test_from_visual_tag_ending(self):
+        # GIVEN: The label of an ending
+        # WHEN: It is read
         result = from_visual_tag('[Ending 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('e', '1')
 
     def test_from_visual_tag_other(self):
+        # GIVEN: The label of another section
+        # WHEN: It is read
         result = from_visual_tag('[Other 1]')
+
+        # THEN: It gives OpenLP's tag and the number
         assert result == ('o', '1')
 
     def test_from_visual_tag_no_number(self):
+        # GIVEN: A label without a number
+        # WHEN: It is read
         result = from_visual_tag('[Verse]')
+
+        # THEN: It is the first one
         assert result == ('v', '1')
 
     def test_from_visual_tag_not_a_tag(self):
+        # GIVEN: A line of the lyrics
+        # WHEN: It is read as a label
         result = from_visual_tag('Amazing grace')
+
+        # THEN: It is none
         assert result is None
 
     def test_from_visual_tag_invalid_type(self):
+        # GIVEN: A label with a name that OpenLP does not have
+        # WHEN: It is read
         result = from_visual_tag('[Refrain 1]')
+
+        # THEN: It is no label
         assert result is None
 
     def test_round_trip_all_types(self):
         """Test that all 7 verse types survive a to_visual_tag -> from_visual_tag round trip"""
+        # GIVEN: Each of OpenLP's tags
         for tag in VerseType.tags:
+            # WHEN: Its label is made and read again
             visual = to_visual_tag(tag, '3')
             parsed = from_visual_tag(visual)
+
+            # THEN: It gives the same tag and number
             assert parsed is not None, 'Failed to parse: {}'.format(visual)
             assert parsed[0] == tag
             assert parsed[1] == '3'
@@ -125,14 +197,23 @@ class TestVerseTypeTagColors:
     """Tests for TAG_COLORS"""
 
     def test_all_types_have_colors(self):
+        # GIVEN: The types of sections that OpenLP has
         for i in range(7):
+            # WHEN: Their colours are looked up
+            # THEN: Each has one
             assert i in TAG_COLORS
             assert TAG_COLORS[i].startswith('#')
 
     def test_verse_color_is_blue(self):
+        # GIVEN: The colours of the labels
+        # WHEN: That of a verse is looked up
+        # THEN: It is blue
         assert TAG_COLORS[VerseType.Verse] == '#2196F3'
 
     def test_chorus_color_is_green(self):
+        # GIVEN: The colours of the labels
+        # WHEN: That of a chorus is looked up
+        # THEN: It is green
         assert TAG_COLORS[VerseType.Chorus] == '#4CAF50'
 
 
@@ -149,6 +230,7 @@ class TestInteractiveEditorWidget:
 
     def test_set_and_get_verses_round_trip(self, editor):
         """Test that verses survive a set_verses -> get_verses round trip"""
+        # GIVEN: A list with two verses and a chorus
         # Create a mock verse list widget (QTableWidget)
         verse_list = QtWidgets.QTableWidget()
         verse_list.setColumnCount(1)
@@ -166,12 +248,14 @@ class TestInteractiveEditorWidget:
         item3.setData(QtCore.Qt.ItemDataRole.UserRole, 'v2')
         verse_list.setItem(2, 0, item3)
 
+        # WHEN: They are shown in the editor, and read again
         # Set verses into editor
         editor.set_verses(verse_list)
 
         # Get verses back
         result = editor.get_verses()
 
+        # THEN: They are the same, in the same order
         assert len(result) == 3
         assert result[0][0] == 'v1'
         assert 'Amazing grace' in result[0][1]
@@ -182,61 +266,39 @@ class TestInteractiveEditorWidget:
 
     def test_get_verses_empty(self, editor):
         """Test get_verses with empty editor"""
+        # GIVEN: An editor without text
+        # WHEN: The verses are read
         result = editor.get_verses()
+
+        # THEN: There are none
         assert result == []
 
     def test_get_verses_single_verse(self, editor):
         """Test get_verses with a single verse"""
+        # GIVEN: An editor with one verse
         editor.text_edit.setPlainText('[Verse 1]\nHello world')
+
+        # WHEN: The verses are read
         result = editor.get_verses()
+
+        # THEN: It is the only one
         assert len(result) == 1
         assert result[0] == ('v1', 'Hello world')
 
-    def test_set_theme_synchronous(self, editor):
-        """Test that set_theme calls the display's set_theme with is_sync=True and updates preview"""
-        # Mock theme manager and registry
-        mock_theme_manager = MagicMock()
-        mock_theme_manager.get_theme_data.return_value = 'theme_data'
+    def test_set_theme(self, editor, registry):
+        """Test that the slides are shown with a new theme at once"""
+        # GIVEN: A slide
+        theme = _theme()
+        registry.register('theme_manager', MagicMock(get_theme_data=MagicMock(return_value=theme)))
+        editor.text_edit.setPlainText('[Verse 1]\nHello world')
+        editor.refresh_slides()
 
-        # Mock the preview display
-        mock_display = MagicMock()
-        editor._preview_display = mock_display
-        editor._is_preview_ready = True
+        # WHEN: The theme is changed
+        editor.set_theme('My Theme')
 
-        with patch('interactiveeditor.lib.slideeditor.Registry') as mocked_registry, \
-             patch.object(editor, '_update_preview') as mocked_update_preview:
-            mocked_registry.return_value.get.return_value = mock_theme_manager
-
-            # Call set_theme
-            editor.set_theme('My Theme')
-
-            # Verify theme data was fetched
-            mock_theme_manager.get_theme_data.assert_called_once_with('My Theme')
-
-            # Verify display.set_theme was called with is_sync=True
-            mock_display.set_theme.assert_called_once_with('theme_data', is_sync=False)
-
-            # Verify preview was updated
-            mocked_update_preview.assert_called_once()
-
-    def test_on_preview_initialised_synchronous_theme(self, editor):
-        """Test that _on_preview_initialised calls set_theme with is_sync=True"""
-        # Mock the preview display
-        mock_display = MagicMock()
-        editor._preview_display = mock_display
-        editor._current_theme_data = 'theme_data'
-
-        with patch.object(editor, '_update_preview') as mocked_update_preview, \
-             patch.object(editor, '_recalculate_scale'):
-            # Trigger preview initialised
-            editor._on_preview_initialised(True)
-            QtWidgets.QApplication.processEvents()
-
-            # Verify display.set_theme was called with is_sync=True
-            mock_display.set_theme.assert_called_once_with('theme_data', is_sync=False)
-
-            # Verify preview was updated
-            mocked_update_preview.assert_called_once()
+        # THEN: The grid has it
+        registry.get('theme_manager').get_theme_data.assert_called_once_with('My Theme')
+        assert editor.slide_list.list.theme is theme
 
     def _cursor_to(self, editor, text):
         """Put the text cursor a few characters into the first occurrence of ``text``"""
@@ -250,7 +312,8 @@ class TestInteractiveEditorWidget:
         editor.text_edit.setPlainText('[Verse 1]\nLine 1\nLine 2\n\n[Chorus 1]\nChorus line')
         editor.refresh_slides()
 
-        # WHEN / THEN: The cursor in the verse is on slide 0, in the chorus on slide 1
+        # WHEN: The cursor is in the verse, and then in the chorus
+        # THEN: It is on slide 0, and then on slide 1
         self._cursor_to(editor, 'Line 1')
         assert editor.current_slide_index() == 0
         assert editor._slides[0].label == 'v1'
@@ -264,7 +327,8 @@ class TestInteractiveEditorWidget:
         editor.text_edit.setPlainText('[Verse 1]\nSlide 1\n\nSlide 2\n\nSlide 3')
         editor.refresh_slides()
 
-        # WHEN / THEN: The cursor in each part is on its slide
+        # WHEN: The cursor is in each part
+        # THEN: It is on the slide of that part
         for index, text in enumerate(['Slide 1', 'Slide 2', 'Slide 3']):
             self._cursor_to(editor, text)
             assert editor.current_slide_index() == index
@@ -275,7 +339,8 @@ class TestInteractiveEditorWidget:
         editor.text_edit.setPlainText('[Verse 1]\nHello\n\nWorld\n')
         editor.refresh_slides()
 
-        # WHEN / THEN: On the label it is the first slide, at the very end the last
+        # WHEN: The cursor is on the label, and then at the very end
+        # THEN: It is on the first slide, and then on the last
         editor.text_edit.moveCursor(QtGui.QTextCursor.MoveOperation.Start)
         assert editor.current_slide_index() == 0
         editor.text_edit.moveCursor(QtGui.QTextCursor.MoveOperation.End)
@@ -283,23 +348,31 @@ class TestInteractiveEditorWidget:
 
     def test_get_verses_normalization(self, editor):
         """Test get_verses turns empty lines and typed forced splits into forced splits, and keeps optional ones"""
+        # GIVEN: A verse with an empty line and both kinds of splits
         editor.text_edit.setPlainText('[Verse 1]\nLine 1\n\nLine 2\n[---]\nLine 3\n[--}{--]\nLine 4')
+
+        # WHEN: The verses are read
         result = editor.get_verses()
+
+        # THEN: The empty line is a forced split, and the others are as they were
         assert len(result) == 1
         verse_text = result[0][1]
         assert verse_text == 'Line 1\n[--}{--]\nLine 2\n[---]\nLine 3\n[--}{--]\nLine 4'
 
     def test_insert_verse_action(self, editor):
         """Test _on_insert_verse_action auto-increments correctly"""
+        # GIVEN: A verse, and the action to add another
         editor.text_edit.setPlainText('[Verse 1]\nHello')
 
         # Mock the sender action
         mock_action = MagicMock()
         mock_action.data.return_value = 0  # VerseType.Verse
 
+        # WHEN: The action is used
         with patch.object(editor, 'sender', return_value=mock_action):
             editor._on_insert_verse_action()
 
+        # THEN: The new verse has the next number
         text = editor.text_edit.toPlainText()
         assert '[Verse 2]' in text
 
@@ -335,9 +408,14 @@ class TestInteractiveEditorWidget:
     ])
     def test_insert_section_at_end_of_line(self, editor, text, line, expected, cursor_line):
         """Test that from the end of a line the section goes below it, with the cursor under the label"""
+        # GIVEN: The cursor at the end of a line
         editor.text_edit.setPlainText(text)
         self._place_cursor(editor, line, 9 if line == 3 else 3)
+
+        # WHEN: A section is added
         editor.insert_section(VerseType.Chorus)
+
+        # THEN: It is below that line, with the cursor under its label
         assert editor.text_edit.toPlainText() == expected
         cursor = editor.text_edit.textCursor()
         assert (cursor.blockNumber(), cursor.positionInBlock()) == (cursor_line, 0)
@@ -351,9 +429,14 @@ class TestInteractiveEditorWidget:
     ])
     def test_insert_split_at_end_of_line(self, editor, method, split, text, expected):
         """Test that from the end of a line the split goes below it, with the cursor on the new slide"""
+        # GIVEN: The cursor at the end of a line
         editor.text_edit.setPlainText(text)
         self._place_cursor(editor, 1, 3)
+
+        # WHEN: A split is added
         getattr(editor, method)()
+
+        # THEN: It is below that line, with the cursor on the new slide
         assert editor.text_edit.toPlainText() == expected.format(split=split)
         cursor = editor.text_edit.textCursor()
         assert (cursor.blockNumber(), cursor.positionInBlock()) == (3, 0)
@@ -363,14 +446,19 @@ class TestInteractiveEditorWidget:
     @pytest.mark.parametrize('text', ['[Verse 1]\nOne\nTwo', '[Verse 1]\nOne', '[Verse 1]\nOne\n\n[Verse 2]\nTwo'])
     def test_end_of_line_is_like_pressing_enter_first(self, editor, method, args, text):
         """Test that inserting at the end of a line gives the same as pressing Enter there and then inserting"""
+        # GIVEN: The cursor at the end of a line, before and after pressing Enter
         results = []
         for press_enter in (False, True):
             editor.text_edit.setPlainText(text)
             self._place_cursor(editor, 1, 3)
             if press_enter:
                 QtTest.QTest.keyClick(editor.text_edit, QtCore.Qt.Key_Return)
+
+            # WHEN: Something is added
             getattr(editor, method)(*args)
             results.append((editor.text_edit.toPlainText(), editor.text_edit.textCursor().position()))
+
+        # THEN: The text and the cursor are the same both times
         assert results[0] == results[1]
 
     def test_insert_section_on_label_goes_before_it(self, editor):
@@ -456,10 +544,15 @@ class TestInteractiveEditorWidget:
 
     def test_insert_split_is_saved(self, editor):
         """Test that the splits are saved as OpenLP's own"""
+        # GIVEN: A verse with the cursor in it
         for method, tag in ((editor.insert_slide_split, '[--}{--]'), (editor.insert_optional_split, '[---]')):
             editor.text_edit.setPlainText('[Verse 1]\nOne\nTwo')
             self._place_cursor(editor, 2)
+
+            # WHEN: Each kind of split is added
             method()
+
+            # THEN: The verse has OpenLP's tag for it
             assert editor.get_verses() == [('v1', 'One\n' + tag + '\nTwo')]
 
     @pytest.mark.parametrize('split', ['', '[---]'])
@@ -490,26 +583,45 @@ class TestInteractiveEditorWidget:
     @pytest.mark.parametrize('column', range(6))
     def test_delete_inside_optional_split(self, editor, key, column):
         """Test that the hidden marker cannot be broken up, wherever in it the cursor is"""
+        # GIVEN: The cursor somewhere in an optional split
         editor.text_edit.setPlainText('[Verse 1]\nOne\n[---]\nTwo')
         self._place_cursor(editor, 2, column)
+
+        # WHEN: A key to delete is pressed
         QtTest.QTest.keyClick(editor.text_edit, key)
+
+        # THEN: The whole split is gone
         assert editor.text_edit.toPlainText() == '[Verse 1]\nOne\nTwo'
 
     def test_delete_optional_split_on_first_line(self, editor):
         """Test removing a marker that has no line above it"""
+        # GIVEN: An optional split on the first line, with the cursor after it
         editor.text_edit.setPlainText('[---]\nOne')
         self._place_cursor(editor, 1)
+
+        # WHEN: Backspace is pressed
         QtTest.QTest.keyClick(editor.text_edit, QtCore.Qt.Key_Backspace)
+
+        # THEN: The split is gone
         assert editor.text_edit.toPlainText() == 'One'
 
     def test_backspace_elsewhere_is_unchanged(self, editor):
         """Test that Backspace next to a split, within a line or with a selection, does what it always does"""
+        # GIVEN: The cursor in a line after a split
         editor.text_edit.setPlainText('[Verse 1]\nOne\n[---]\nTwo')
         self._place_cursor(editor, 3, 1)
+
+        # WHEN: Backspace is pressed
         QtTest.QTest.keyClick(editor.text_edit, QtCore.Qt.Key_Backspace)
+
+        # THEN: One letter is gone
         assert editor.text_edit.toPlainText() == '[Verse 1]\nOne\n[---]\nwo'
+
+        # WHEN: All is selected, and Backspace is pressed
         editor.text_edit.selectAll()
         QtTest.QTest.keyClick(editor.text_edit, QtCore.Qt.Key_Backspace)
+
+        # THEN: There is no text left
         assert editor.text_edit.toPlainText() == ''
 
     def _select(self, editor, start, end):
@@ -637,6 +749,9 @@ class TestInteractiveEditorWidget:
     ])
     def test_join_section_lines(self, lines, expected):
         """Test how a section's gaps are saved: forced wins in a mixed gap, gaps at the ends are dropped"""
+        # GIVEN: The lines of a section, with gaps
+        # WHEN: They are joined
+        # THEN: Each gap is one split, and there is none at the ends
         assert join_section_lines(lines) == expected
 
     def test_find_slide_splits_marks_optional_splits(self, editor):
@@ -743,32 +858,34 @@ class TestInteractiveEditorWidget:
 
     def test_section_label_above_bold_line_is_not_bold(self, editor):
         """Test that a section inserted above formatted lyrics gets a plain label, and the lyrics keep theirs"""
+        # GIVEN: A line that is bold
         editor.text_edit.setPlainText('[Verse 1]\nOne\nAmazing grace')
         self._select(editor, 14, 27)
         editor.toggle_formatting('st')
+
+        # WHEN: A section is added above it
         self._place_cursor(editor, 2, 3)
         editor.insert_section(VerseType.Chorus)
+
+        # THEN: Its label is not bold, and the line still is
         assert editor.get_verses() == [('v1', 'One'), ('c1', '{st}Amazing grace{/st}')]
 
     def test_right_click_menu_offers_insert_section(self, editor):
-        """Test that the editor's right-click menu starts with an Insert section submenu of every section type"""
+        """Test that the editor's right-click menu starts with an Insert Section submenu of every section type"""
+        # GIVEN: An editor
         # WHEN: The context menu is built
         menu = editor.text_edit.createStandardContextMenu()
 
-        # THEN: Its first entry is the Insert section submenu with one action per section type
+        # THEN: Its first entry is the Insert Section submenu with one action per section type
         section_menu = menu.actions()[0].menu()
         assert section_menu is not None
         assert [action.data() for action in section_menu.actions()] == list(range(len(VerseType.names)))
 
     def test_update_preview_emits_signal_with_correct_payload(self, editor):
         """Test that _update_preview emits interactiveDataChanged with correct payload"""
+        # GIVEN: An editor with a verse and a theme, and someone who listens
         editor.text_edit.setPlainText('[Verse 1]\nHello world')
-        mock_display = MagicMock()
-        editor._preview_display = mock_display
-        editor._is_preview_ready = True
-        mock_theme = MagicMock()
-        mock_theme.theme_name = 'TestTheme'
-        editor._current_theme_data = mock_theme
+        editor._current_theme_data = _theme()
 
         received = []
 
@@ -776,64 +893,32 @@ class TestInteractiveEditorWidget:
             received.append(args)
 
         editor.interactiveDataChanged.connect(capture)
+
+        # WHEN: The preview is updated
         editor._update_preview()
 
+        # THEN: They get the verses, the theme and the slide of the cursor
         assert len(received) == 1
         verses, theme_name, slide_index = received[0]
         assert len(verses) == 1
         assert verses[0][0] == 'v1'
         assert 'Hello world' in verses[0][1]
-        assert theme_name == 'TestTheme'
+        assert theme_name == 'My Theme'
         assert slide_index >= 0
 
-    def test_preview_gets_line_breaks_as_html(self, editor):
-        """Test that line breaks within a slide reach the HTML display as <br>, not bare newlines"""
-        # GIVEN: A verse with several lines and a preview display that is ready
-        editor.text_edit.setPlainText('[Verse 1]\nLine one\nLine two\nLine three')
-        mock_display = MagicMock()
-        editor._preview_display = mock_display
-        editor._is_preview_ready = True
-
-        # WHEN: The slides are rebuilt
-        editor.refresh_slides()
-
-        # THEN: The slide text sent to the display has the lines joined with <br>
-        slides = mock_display.load_verses.call_args.args[0]
-        assert slides[0]['text'] == 'Line one<br>Line two<br>Line three'
-
-    def test_new_song_shows_a_blank_slide(self, editor):
-        """Test that a new song opens on a blank slide, not on the slides of the song edited before it"""
+    def test_new_song_shows_no_old_slides(self, editor):
+        """Test that a new song does not open with the slides of the song edited before it"""
         # GIVEN: An editor that was used for another song, and closed
         editor.text_edit.setPlainText('[Verse 1]\nOld song')
         editor.refresh_slides()
         editor.cleanup()
 
-        # WHEN: A new song is opened and the preview is ready before the slides are paged
+        # WHEN: A new song is opened
         editor.set_verses(QtWidgets.QTableWidget(0, 1))
-        mock_display = editor._preview_display = MagicMock()
-        editor._current_theme_data = _theme()
-        editor._show_first_preview()
 
-        # THEN: The preview has the theme and one blank slide, and the slide list is empty
-        blank = [{'verse': '', 'text': '', 'footer': ''}]
-        mock_display.set_theme.assert_called_once_with(editor._current_theme_data, is_sync=False)
-        assert mock_display.load_verses.call_args.args[0] == blank
+        # THEN: There are no slides
         assert editor.slide_list.list.count() == 0
-
-    def test_deleting_all_lyrics_blanks_the_preview(self, editor):
-        """Test that the last slide does not stay in the preview once its lyrics are deleted"""
-        # GIVEN: A preview showing a slide
-        mock_display = editor._preview_display = MagicMock()
-        editor._is_preview_ready = True
-        editor.text_edit.setPlainText('[Verse 1]\nOne')
-        editor.refresh_slides()
-
-        # WHEN: All the lyrics are deleted
-        editor.text_edit.setPlainText('')
-        editor.refresh_slides()
-
-        # THEN: One blank slide replaces it
-        assert mock_display.load_verses.call_args.args[0] == [{'verse': '', 'text': '', 'footer': ''}]
+        assert editor.slide_list.counter_label.text() == ''
 
     @staticmethod
     def _fake_renderer(registry):
@@ -900,16 +985,11 @@ class TestInteractiveEditorWidget:
         assert [slide.text for slide in editor._slides] == ['One\nTwo', 'Three']
         assert received == []
 
-    def test_slide_strip_shows_counter_and_overflow(self, editor, registry):
-        """Test the strip's thumbnails, its 'Slide N of M' counter and the overflow warning"""
+    def test_slide_grid_shows_counter_and_overflow(self, editor, registry):
+        """Test the grid's slides, its 'Slide N of M' counter and the overflow warning"""
         # GIVEN: Slides where the chorus overflows
         self._fake_renderer(registry)
-        editor._current_theme_data = MagicMock(theme_name='My Theme', background_type='solid',
-                                               background_color='#123456',
-                                               font_main_name='Arial', font_main_size=40, font_main_color='#FFFFFF',
-                                               font_main_bold=False, font_main_italics=False,
-                                               font_main_override=False, display_horizontal_align=2,
-                                               display_vertical_align=1)
+        editor._current_theme_data = _theme()
         editor.text_edit.setPlainText('[Verse 1]\nShort\n\n[Chorus 1]\nlong one\nlong two')
 
         # WHEN: The slides are rebuilt with the cursor in the chorus
@@ -929,10 +1009,13 @@ class TestInteractiveEditorWidget:
     ])
     def test_slide_numbers_text(self, editor, numbers, expected):
         """Test that the overflow warning lists slide numbers briefly, with ranges for consecutive slides"""
+        # GIVEN: The numbers of slides
+        # WHEN: They are written
+        # THEN: Slides after each other are written as a range
         assert _slide_numbers_text(numbers) == expected
 
     def test_clicking_a_thumbnail_moves_the_cursor(self, editor):
-        """Test that clicking a slide in the strip puts the cursor at the start of that slide"""
+        """Test that clicking a slide in the grid puts the cursor at the start of that slide"""
         # GIVEN: Three slides
         editor.text_edit.setPlainText('[Verse 1]\nOne\n\nTwo\n\n[Chorus 1]\nThree')
         editor.refresh_slides()
@@ -947,9 +1030,8 @@ class TestInteractiveEditorWidget:
     def test_render_thumbnail_draws_theme_and_overflow(self, editor):
         """Test that a thumbnail has the theme's background colour and a red border when the slide overflows"""
         # GIVEN: A solid blue theme and an overflowing slide
-        theme = MagicMock(background_type='solid', background_color='#0000FF', font_main_name='Arial',
-                          font_main_size=40, font_main_color='#FFFFFF', font_main_bold=False, font_main_italics=False,
-                          font_main_override=False, display_horizontal_align=2, display_vertical_align=1)
+        theme = _theme()
+        theme.background_type, theme.background_color = 'solid', '#0000ff'
         slide = EditorSlide('v1', [1], 'Hello', True)
 
         # WHEN: The thumbnail is drawn
@@ -962,24 +1044,15 @@ class TestInteractiveEditorWidget:
 
     def test_update_preview_skips_if_rendering(self, editor):
         """Test that _update_preview is not re-entrant"""
-        editor._preview_display = MagicMock()
-        editor._is_preview_ready = True
+        # GIVEN: A preview that is being made
         editor._is_rendering = True
 
+        # WHEN: It is updated
         with patch.object(editor, 'current_slide_index') as mock_index:
             editor._update_preview()
+
+            # THEN: Nothing is done
             mock_index.assert_not_called()
-
-    def test_cleanup_deregisters_display(self, editor):
-        """Test that cleanup() properly deregisters the preview DisplayWindow"""
-        mock_display = MagicMock()
-        editor._preview_display = mock_display
-
-        editor.cleanup()
-
-        mock_display.deregister_display.assert_called_once()
-        mock_display.close.assert_called_once()
-        assert editor._preview_display is None
 
 
 class TestRenderingOneAtATime:
@@ -994,29 +1067,29 @@ class TestRenderingOneAtATime:
         widget.cleanup()
         widget.close()
 
-    def test_first_preview_waits_for_the_page_callback(self, editor):
-        """Nothing is rendered inside the page's own callback, as that would freeze OpenLP"""
-        editor._preview_display = MagicMock()
-        with patch.object(editor, '_update_preview') as mocked_update:
-            editor._on_preview_initialised(True)
-            mocked_update.assert_not_called()
-            QtWidgets.QApplication.processEvents()
-            mocked_update.assert_called_once()
-        assert editor._is_preview_ready
-
     def test_no_paging_while_the_preview_renders(self, editor):
         """Paging asked for while a linked controller renders is put off"""
+        # GIVEN: Someone who asks for new slides while the preview is made
         editor.interactiveDataChanged.connect(lambda *args: editor.refresh_slides())
         editor._overflow_timer.stop()
+
+        # WHEN: The preview is updated
         with patch.object(editor, '_refresh_slides') as mocked_refresh:
             editor._update_preview()
+
+            # THEN: The slides are not made in between, but soon after
             mocked_refresh.assert_not_called()
         assert editor._overflow_timer.isActive()
 
     def test_no_preview_update_while_paging(self, editor):
         """The preview is updated once, after paging"""
+        # GIVEN: Someone who listens, and an update of the preview while the slides are made
         received = []
         editor.interactiveDataChanged.connect(lambda *args: received.append(args))
+
+        # WHEN: The slides are made
         with patch.object(editor, '_refresh_slides', side_effect=editor._update_preview):
             editor.refresh_slides()
+
+        # THEN: They only hear of it once
         assert len(received) == 1

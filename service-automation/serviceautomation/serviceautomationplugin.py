@@ -48,7 +48,7 @@ from .lib.servicelist import ServiceList
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 # The 3.1.x releases this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
@@ -76,6 +76,9 @@ class ServiceAutomationPlugin(Plugin):
     Starts items of the service by itself: at a time, or when another one ends.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin. From now on service files keep what was chosen, also while it is not active.
+        """
         super().__init__('service_automation', version=__version__)
         self.weight = -1
         self.advancer = None
@@ -86,7 +89,6 @@ class ServiceAutomationPlugin(Plugin):
         UiIcons()
         color = {'color': 'white'} if is_ui_theme_dark() else {}
         self.icon_path = qta.icon('mdi.skip-next-circle-outline', **color)
-        self.start_icon = qta.icon('mdi.clock-start', **color)
         self.countdown_icon = qta.icon('mdi.timer-outline', **color)
         self.icon = self.icon_path
         # The State name must match the Registry key, which RegistryBase derives from the class name
@@ -97,9 +99,15 @@ class ServiceAutomationPlugin(Plugin):
             keep_in_service_files()
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on a supported OpenLP.
+        """
         return is_supported(get_version()['version'])
 
     def initialise(self):
+        """
+        Start everything the plugin does.
+        """
         super().initialise()
         if self.advancer is None:
             self.countdown_runner = CountdownRunner()
@@ -107,7 +115,7 @@ class ServiceAutomationPlugin(Plugin):
             advancer = Advancer(self.countdown_runner)
             advancer.start()
             self.advancer = advancer
-            self.service_list = ServiceList(self.icon, self.start_icon, self.countdown_icon, advancer.on_live_changed)
+            self.service_list = ServiceList(self.icon, self.countdown_icon, advancer.on_live_changed)
             self.service_list.add()
             self.scheduler = Scheduler(advancer)
             self.scheduler.start()
@@ -130,10 +138,13 @@ class ServiceAutomationPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('ServiceAutomationPlugin', '<strong>Service Automation</strong><br />Starts items of the '
                          'service by itself: at a time, or when another one ends, such as a welcome image after a '
-                         'video. Right-click an item in the service and choose <em>Start at Time of Day</em> '
-                         'or <em>When It Ends</em>. The toolbar of the service has a button to add a countdown.')
+                         'video. Right-click an item in the service and choose <em>Automation</em>. '
+                         'The toolbar of the service has a button to add a countdown.')
 
     def set_plugin_text_strings(self):
         """

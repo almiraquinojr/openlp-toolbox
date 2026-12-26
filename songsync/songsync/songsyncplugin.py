@@ -21,10 +21,11 @@
 """
 SongSync community plugin.
 
-OpenLP 3.1+ loads it from ``<data folder>/contrib/plugins/songsync/``, so it works with an official build
+OpenLP 3.1.x loads it from ``<data folder>/contrib/plugins/songsync/``, so it works with an official build
 without rebuilding OpenLP. It uses relative imports so the folder can live anywhere the loader finds it.
 """
 import logging
+import re
 import socket
 from dataclasses import dataclass
 from datetime import datetime
@@ -41,18 +42,24 @@ from openlp.core.lib.plugin import Plugin, PluginStatus, StringContent
 from openlp.core.lib.ui import create_action, critical_error_message_box
 from openlp.core.ui.icons import UiIcons
 from openlp.core.ui.style import is_ui_theme_dark
+from openlp.core.version import get_version
 
 from .lib.db import SongLink, init_schema
 from .lib.conflictdialog import ConflictDialog
 from .lib.progressdialog import ProgressDialog
 from .lib.reportdialog import SyncReportDialog
 from .lib.restoredialog import RestoreDialog
+from .lib.reviewdialog import ReviewDialog
 from .lib.settingstab import SongSyncTab
 from .lib.sync import CHECK_TIMEOUT, Change, Stage, SyncClient, SyncEngine, SyncError
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.4.1'
+__version__ = '0.5.0'
+
+# The 3.1.x releases this plugin is for: 3.1.7 and later
+SUPPORTED_SERIES = (3, 1)
+FIRST_SUPPORTED_PATCH = 7
 
 # Settings.value() raises KeyError for unknown keys, and State calls set_status() (which reads
 # 'songsync/status') while the plugin is being constructed, so the defaults must exist before then.
@@ -81,6 +88,19 @@ __default_settings__ = {
 Settings.extend_default_settings(__default_settings__)
 
 
+def is_supported(version):
+    """
+    Whether the plugin supports an OpenLP version.
+
+    :param version: The version, such as '3.1.7' or '3.1.8.dev2'.
+    """
+    match = re.match(r'(\d+)\.(\d+)\.(\d+)', version or '')
+    if not match:
+        return False
+    major, minor, patch = (int(number) for number in match.groups())
+    return (major, minor) == SUPPORTED_SERIES and patch >= FIRST_SUPPORTED_PATCH
+
+
 @dataclass
 class PendingChanges:
     """
@@ -93,6 +113,9 @@ class PendingChanges:
     server_changed: bool = False
 
     def __bool__(self):
+        """
+        Whether there is a reason to sync.
+        """
         return bool(self.incoming or self.outgoing or self.server_changed)
 
 
@@ -139,10 +162,16 @@ class CloseWatcher(QtCore.QObject):
     when the plugin is just deactivated.
     """
     def __init__(self, on_close):
+        """
+        :param on_close: Called before OpenLP closes. It returns False to keep it open.
+        """
         super(CloseWatcher, self).__init__()
         self.on_close = on_close
 
     def eventFilter(self, obj, event):
+        """
+        Stop the main window from closing when ``on_close`` says so.
+        """
         if event.type() == QtCore.QEvent.Close and not self.on_close():
             event.ignore()
             return True
@@ -154,6 +183,9 @@ class SongSyncPlugin(Plugin):
     Pushes the song library to a SongSync server.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin, and open the database with the links between songs and the server.
+        """
         super(SongSyncPlugin, self).__init__('songsync', settings_tab_class=SongSyncTab, version=__version__)
         self.manager = DBManager('songsync', init_schema)
         self.engine = None
@@ -172,9 +204,9 @@ class SongSyncPlugin(Plugin):
 
     def check_pre_conditions(self):
         """
-        The plugin can run when its link database opened.
+        The plugin can run on a supported OpenLP, when its link database opened.
         """
-        return self.manager.session is not None
+        return is_supported(get_version()['version']) and self.manager.session is not None
 
     def add_tools_menu_item(self, tools_menu):
         """
@@ -211,6 +243,9 @@ class SongSyncPlugin(Plugin):
             toolbar.insertAction(following[0] if following else None, self.sync_songs_action)
 
     def initialise(self):
+        """
+        Offer to sync, also when OpenLP closes.
+        """
         super(SongSyncPlugin, self).initialise()
         self.sync_songs_action.setVisible(True)
         self.restore_songs_action.setVisible(True)
@@ -218,6 +253,9 @@ class SongSyncPlugin(Plugin):
         self.main_window.installEventFilter(self.close_watcher)
 
     def finalise(self):
+        """
+        Do not offer to sync any more.
+        """
         super(SongSyncPlugin, self).finalise()
         self.sync_songs_action.setVisible(False)
         self.restore_songs_action.setVisible(False)
@@ -293,6 +331,10 @@ class SongSyncPlugin(Plugin):
                     str(error) + '\n\n' + translate('SongSyncPlugin',
                                                     'Your changes are kept and will be sent at the next sync.'))
                 return True
+            if report.cancelled:
+                if report.entries:
+                    self.show_report(report)
+                return False
             # Only worth stopping for when something needs the user's attention.
             if report.conflicts or report.count(Change.FAILED, Change.RETRY):
                 self.show_report(report)
@@ -342,7 +384,8 @@ class SongSyncPlugin(Plugin):
 
     def sync_songs(self):
         """
-        Pull the server's changes, then push local ones, showing the progress in a window.
+        Pull the server's changes, let the user review the local ones, then push those, showing the progress in a
+        window.
 
         :return: A :class:`~.lib.sync.SyncReport`.
         :raises SyncError: When the sync fails.
@@ -353,13 +396,32 @@ class SongSyncPlugin(Plugin):
         run_call = client.run_call
         with ProgressDialog(self.main_window) as dialog:
             client.run_call = dialog.wait_for
+
+            def review(changes):
+                # The progress window would sit in front of the review, saying that something is going on.
+                dialog.hide()
+                try:
+                    return self.review_changes(changes)
+                finally:
+                    dialog.show()
+
             try:
-                return self._run_sync(songs_manager, server_url, client, dialog.show_progress)
+                return self._run_sync(songs_manager, server_url, client, dialog.show_progress, review)
             finally:
                 # The client is used again to resolve conflicts, without this window to block OpenLP meanwhile.
                 client.run_call = run_call
 
-    def _run_sync(self, songs_manager, server_url, client, progress):
+    def review_changes(self, changes):
+        """
+        Show the songs a sync is about to send, for the user to decide about each.
+
+        :param changes: A list of :class:`~.lib.sync.LocalChange`.
+        :return: A dict of song UUID to :class:`~.lib.sync.Decision`, or None when the user cancels.
+        """
+        dialog = ReviewDialog(self.main_window, changes)
+        return dialog.decisions if dialog.exec() == QtWidgets.QDialog.Accepted else None
+
+    def _run_sync(self, songs_manager, server_url, client, progress, review):
         """The sync itself, for :meth:`sync_songs`."""
         server_id, server_revision = client.server_info()
         cursor, same_server = self._server_state(server_url, server_id, server_revision)
@@ -367,6 +429,8 @@ class SongSyncPlugin(Plugin):
             # A different or reset server knows nothing of our revisions: start over, keeping the song UUIDs.
             log.info('SongSync server changed (%s, id %s): starting over', server_url, server_id)
             cursor = 0
+            # Every song here now counts as new, so discarding one would delete it instead of undoing an edit.
+            review = None
             links = self.manager.get_all_objects(SongLink)
             for link in links:
                 link.server_revision = None
@@ -375,7 +439,7 @@ class SongSyncPlugin(Plugin):
         # Kept for resolving this sync's conflicts afterwards.
         self.engine = engine = SyncEngine(songs_manager, self.manager, client)
         try:
-            report = engine.run(cursor, progress)
+            report = engine.run(cursor, progress, review)
         finally:
             # Songs may have been pulled even if the push then failed.
             progress(Stage.REFRESHING)
@@ -387,12 +451,23 @@ class SongSyncPlugin(Plugin):
         return report
 
     def _songs_manager(self):
+        """
+        The database manager of the Songs plugin.
+
+        :raises SyncError: When that plugin is not active.
+        """
         songs_manager = Registry().get('songs_manager')
         if songs_manager is None:
             raise SyncError(translate('SongSyncPlugin', 'The Songs plugin must be active to sync songs.'))
         return songs_manager
 
     def _client(self, server_url=None, timeout=None):
+        """
+        A client for the server in the settings.
+
+        :param server_url: Another address to use.
+        :param timeout: How many seconds to wait for the server, when that is not as long as usual.
+        """
         server_url = server_url or self.settings.value('songsync/server url').strip().rstrip('/')
         kwargs = {'timeout': timeout} if timeout else {}
         return SyncClient(server_url, self.settings.value('songsync/api token'), self.version,
@@ -426,7 +501,8 @@ class SongSyncPlugin(Plugin):
         except SyncError as error:
             critical_error_message_box(translate('SongSyncPlugin', 'Sync Failed'), str(error))
             return
-        self.show_report(report)
+        if report.entries or not report.cancelled:
+            self.show_report(report)
 
     def show_report(self, report):
         """
@@ -452,10 +528,16 @@ class SongSyncPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('SongSyncPlugin', '<strong>SongSync Plugin</strong><br />'
                          'Syncs the song library with a SongSync server.')
 
     def set_plugin_text_strings(self):
+        """
+        What OpenLP calls the plugin.
+        """
         self.text_strings[StringContent.Name] = {
             'singular': translate('SongSyncPlugin', 'SongSync', 'name singular'),
             'plural': translate('SongSyncPlugin', 'SongSync', 'name plural')

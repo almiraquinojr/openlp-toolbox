@@ -1,4 +1,4 @@
-# SongSelect in Your Browser – community plugin for OpenLP 3.1.x
+# SongSelect in Your Browser – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Imports songs from CCLI SongSelect. You sign in and download songs in your normal browser, and OpenLP picks them up.
 

@@ -1,4 +1,4 @@
-# WPS Office – community plugin for OpenLP 3.1.x
+# WPS Office – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Shows presentations with WPS Office, on Windows computers without Microsoft PowerPoint: slides with their pictures,
 titles and notes in OpenLP, animations, blanking and showing the desktop.

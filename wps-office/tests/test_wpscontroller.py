@@ -153,16 +153,27 @@ def load(controller, path):
 @pytest.mark.parametrize('command, installed', [
     (POWERPOINT_COMMAND, True), (WPS_AS_POWERPOINT, False), (WPS_COMMAND, False), (None, False)])
 def test_wps_is_not_mistaken_for_powerpoint(monkeypatch, command, installed):
+    # GIVEN: The program that Windows starts for PowerPoint's name
     monkeypatch.setattr(wpscontroller, 'get_server_command', lambda prog_id: command)
+
+    # WHEN: The plugin looks for PowerPoint
+    # THEN: It is only installed when that program is not WPS
     assert wpscontroller.is_powerpoint_installed() is installed
 
 
 def test_unknown_program_is_not_installed():
+    # GIVEN: A name that no program has
+    # WHEN: Its program is looked up
+    # THEN: There is none
     assert wpscontroller.get_server_command('NoSuchProgram.Application') is None
 
 
 def test_checking_for_wps_does_not_start_or_quit_it(controller, wps, monkeypatch):
+    # GIVEN: A computer with WPS
     monkeypatch.setattr(wpscontroller, 'get_server_command', lambda prog_id: WPS_COMMAND)
+
+    # WHEN: The plugin looks whether it can be used
+    # THEN: It can, and it was neither started nor quit
     assert controller.is_available() is True
     wps.dispatch.assert_not_called()
     wps.Quit.assert_not_called()
@@ -170,60 +181,98 @@ def test_checking_for_wps_does_not_start_or_quit_it(controller, wps, monkeypatch
 
 def test_presentation_survives_the_end_of_its_show(controller, deck):
     """Blanking to the desktop ends the show; unblanking starts it again."""
+    # GIVEN: A presentation that is shown
     document = load(controller, deck)
     document.start_presentation()
     assert document.is_active()
+
+    # WHEN: Its show ends
     document.stop_presentation()
+
+    # THEN: It is not active, but still open
     assert not document.is_active()
     assert document.is_loaded()
+
+    # WHEN: The show starts again
     document.start_presentation()
+
+    # THEN: It is active
     assert document.is_active()
 
 
 def test_closing_the_preview_leaves_the_live_show(controller, wps, deck):
+    # GIVEN: The same file in the preview and live, where it is shown
     preview = load(controller, deck)
     live = load(controller, deck)
     live.start_presentation()
+
+    # WHEN: The preview is closed
     preview.close_presentation()
+
+    # THEN: The show goes on
     assert live.is_active()
+
+    # WHEN: Live is closed too
     live.close_presentation()
+
+    # THEN: The file is closed
     assert wps.open == []
 
 
 def test_closing_live_ends_the_show_and_leaves_the_preview(controller, wps, deck):
+    # GIVEN: The same file in the preview and live, where it is shown
     preview = load(controller, deck)
     live = load(controller, deck)
     live.start_presentation()
+
+    # WHEN: Live is closed
     live.close_presentation()
+
+    # THEN: The preview still has the file, without a show
     assert preview.is_loaded()
     assert not preview.is_active()
+
+    # WHEN: The preview is closed too
     preview.close_presentation()
+
+    # THEN: The file is closed
     assert wps.open == []
 
 
 def test_same_file_live_again(controller, deck):
     """OpenLP starts the new live item before it closes the old one."""
+    # GIVEN: A presentation that is shown, and the same file shown again as a new item
     old = load(controller, deck)
     old.start_presentation()
     new = load(controller, deck)
     new.start_presentation()
+
+    # WHEN: The old item is closed
     old.close_presentation()
+
+    # THEN: The new one is still shown
     assert new.is_active()
 
 
 def test_closing_the_preview_leaves_a_live_show_that_was_loaded_again(controller, deck):
     """OpenLP closes and reloads the same document when the live item is processed again."""
+    # GIVEN: The same file in the preview and live, where it was closed, loaded again and shown
     preview = load(controller, deck)
     live = load(controller, deck)
     live.close_presentation()
     live.load_presentation()
     live.start_presentation()
+
+    # WHEN: The preview is closed
     preview.close_presentation()
+
+    # THEN: The show goes on
     assert live.is_active()
 
 
 def test_show_that_is_being_ended_is_not_active(controller, deck, monkeypatch):
     """OpenLP would report an error, and take a picture of the desktop."""
+    # GIVEN: A show that is just ending, for which WPS gives an error
     class EndingWindow:
         class View:
             @property
@@ -237,77 +286,134 @@ def test_show_that_is_being_ended_is_not_active(controller, deck, monkeypatch):
     changed = MagicMock()
     Registry().register_function('slidecontroller_live_change', changed)
     document.presentation.show = EndingWindow()
+
+    # WHEN: OpenLP asks for the number of the slide
     document.poll_slidenumber(True, None)
+
+    # THEN: There is no message for the user, and the slide does not change
     message.assert_not_called()
     changed.assert_not_called()
 
 
 def test_slide_picture_is_used_when_the_show_is_not_on_the_screen(controller, deck, monkeypatch):
+    # GIVEN: A presentation with a picture of each slide, at the second one
     now = [100]
     monkeypatch.setattr(wpscontroller.time, 'monotonic', lambda: now[0])
     document = load(controller, deck)
     for number in (1, 2):
         (document.get_thumbnail_folder() / f'slide{number}.png').write_bytes(b'')
     document.ui_slidenumber = 2
+
+    # WHEN: OpenLP asks what to show in the place of the screen
+    # THEN: It is the picture of that slide
     assert document.get_picture_instead_of_screen().name == 'slide2.png'
+
+    # WHEN: The show has only just started
     document.start_presentation()
+
+    # THEN: It is still the picture
     assert document.get_picture_instead_of_screen().name == 'slide2.png'
+
+    # WHEN: The show has started a second ago
     now[0] += 1
+
+    # THEN: It is the screen itself
     assert document.get_picture_instead_of_screen() is None
+
+    # WHEN: The show ends
     document.stop_presentation()
+
+    # THEN: It is the picture again
     assert document.get_picture_instead_of_screen().name == 'slide2.png'
 
 
 def test_document_that_is_loaded_again_can_still_be_found(controller, deck):
+    # GIVEN: A presentation that is live, and is closed
     live = load(controller, deck)
     PresentationList().add(live, 'item')
     live.close_presentation()
     PresentationList().remove('item')
+
+    # WHEN: It is loaded again
     live.load_presentation()
+
+    # THEN: OpenLP finds it by the number of its item
     assert PresentationList().get_presentation_by_id('item') is live
     PresentationList().remove('item')
 
 
 def test_file_the_user_has_open_is_not_closed(controller, wps, deck):
+    # GIVEN: A file that the user has open in WPS, also in the preview and live
     wps.Presentations.Open(str(deck), False, False, True)
     preview, live = load(controller, deck), load(controller, deck)
     live.start_presentation()
+
+    # WHEN: Both are closed
     preview.close_presentation()
     live.close_presentation()
+
+    # THEN: The user's file is still open, without a show
     assert len(wps.open) == 1
     assert wps.open[0].show is None
+
+    # WHEN: OpenLP closes
     controller.kill()
+
+    # THEN: The file is open even then, and WPS is not quit
     assert len(wps.open) == 1
     wps.Quit.assert_not_called()
 
 
 def test_wps_is_quit_when_nobody_uses_it(controller, wps, deck):
+    # GIVEN: Two presentations that are open
     load(controller, deck)
     load(controller, deck)
+
+    # WHEN: OpenLP closes
     controller.kill()
+
+    # THEN: Both are closed, and WPS is quit
     assert wps.open == [] and controller.docs == []
     wps.Quit.assert_called_once_with()
 
 
 def test_wps_window_without_files_is_not_quit(controller, wps, deck):
+    # GIVEN: A window of WPS that the user has opened, without a file
     load(controller, deck)
     wps.Visible = -1
+
+    # WHEN: OpenLP closes
     controller.kill()
+
+    # THEN: WPS is not quit
     wps.Quit.assert_not_called()
 
 
 def test_wps_is_started_again_after_it_was_closed(controller, wps, deck):
+    # GIVEN: A presentation, and WPS that the user has closed since
     old = load(controller, deck)
     wps.running = False
     replacement = FakeWps()
     wps.dispatch.side_effect = lambda name: replacement
+
+    # WHEN: Another presentation is loaded
     new = load(controller, deck)
+
+    # THEN: It is open in a new WPS, and the old one is no longer used
     assert len(replacement.open) == 1
     assert old.presentation is None
+
+    # WHEN: It is closed
     new.close_presentation()
+
+    # THEN: Its file is closed
     assert replacement.open == []
 
 
 def test_file_that_cannot_be_opened(controller, wps, deck):
+    # GIVEN: A file that WPS cannot open
     wps.Presentations.Open = MagicMock(side_effect=COM_ERRORS[-1]('damaged'))
+
+    # WHEN: It is loaded
+    # THEN: OpenLP is told that it failed
     assert controller.add_document(deck).load_presentation() is False

@@ -22,7 +22,8 @@
 Two-way sync between the OpenLP song library and a SongSync server (protocol v1).
 
 Songs travel as OpenLyrics XML and are identified by a UUID stored in the plugin's own database. Each sync
-first pulls the server's changes since the last sync, then pushes local songs that are new or edited.
+first pulls the server's changes since the last sync, then pushes local songs that are new or edited. In between,
+the user can review the local changes and hold back or discard some of them.
 
 When a song was edited both locally and on the server since the last sync, it is a conflict: the sync leaves
 it alone, and the user later chooses a version with :meth:`SyncEngine.resolve`.
@@ -132,6 +133,8 @@ class Change(object):
     CONFLICT = 'conflict'
     RETRY = 'retry'
     FAILED = 'failed'
+    HELD = 'held'
+    DISCARDED = 'discarded'
 
     RECEIVED = (RECEIVED_NEW, RECEIVED_UPDATE, RECEIVED_DELETE, RECEIVED_RESTORE)
     SENT = (SENT_NEW, SENT_UPDATE, SENT_DELETE, SENT_RESTORE)
@@ -141,6 +144,7 @@ class Stage(object):
     """What a sync is busy with, for the ``progress(stage, done, total)`` callback of :meth:`SyncEngine.run`."""
     CONNECTING = 'connecting'
     RECEIVING = 'receiving'
+    COMPARING = 'comparing'
     PREPARING = 'preparing'
     SENDING = 'sending'
     REFRESHING = 'refreshing'
@@ -155,6 +159,13 @@ class Choice(object):
     KEEP_MINE = 'mine'
     KEEP_THEIRS = 'theirs'
     KEEP_BOTH = 'both'
+
+
+class Decision(object):
+    """What to do with a :class:`LocalChange`."""
+    SEND = 'send'
+    HOLD = 'hold'
+    DISCARD = 'discard'
 
 
 @dataclass
@@ -181,30 +192,70 @@ class Conflict:
 
     @property
     def remote_deleted(self):
+        """
+        Whether the song was deleted on the other computer.
+        """
         return self.remote.get('deleted') is True
 
     @property
     def remote_computer(self):
+        """
+        The name of the computer that sent the server's version, or an empty text.
+        """
         return self.remote.get('pushed_by') or ''
 
     @property
     def remote_modified(self):
+        """
+        When the server's version was edited, or None.
+        """
         return parse_timestamp(self.remote.get('last_modified'))
 
 
 @dataclass
+class LocalChange:
+    """
+    A song added, edited or deleted on this computer since the last sync, for the user to review before it is sent.
+
+    ``kind`` is the :class:`Change` that sending it makes. ``local_xml`` is None for a deleted song, and ``remote``,
+    the server's song dict, is None when the server does not have the song.
+    """
+    uuid: str
+    title: str
+    kind: str
+    local_xml: str = None
+    local_modified: datetime = None
+    remote: dict = None
+
+    @property
+    def can_discard(self):
+        """Whether there is something to go back to: the server's version or, for a new song, not having it."""
+        return self.kind == Change.SENT_NEW or self.remote is not None
+
+
+@dataclass
 class SyncReport:
-    """What a sync did."""
+    """
+    What a sync did. ``cancelled`` means the user cancelled when reviewing the local changes: the server's changes
+    were received, but nothing was sent or discarded.
+    """
     entries: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)
     cursor: int = 0
+    cancelled: bool = False
 
     def count(self, *kinds):
+        """
+        How many entries have one of these kinds of :class:`Change`.
+        """
         return sum(1 for entry in self.entries if entry.kind in kinds)
 
     @property
     def library_changed(self):
-        return bool(self.count(*Change.RECEIVED))
+        """
+        Whether songs changed on this computer, so that OpenLP's list has to be filled again.
+        """
+        return bool(self.count(*Change.RECEIVED, Change.DISCARDED))
 
 
 @dataclass
@@ -219,6 +270,9 @@ class Pending:
     outgoing: int = 0
 
     def __bool__(self):
+        """
+        Whether there is anything to sync.
+        """
         return bool(self.incoming or self.outgoing)
 
 
@@ -285,6 +339,13 @@ class SyncClient(object):
     Talks to a SongSync server over HTTP.
     """
     def __init__(self, server_url, api_token, version, instance='', timeout=REQUEST_TIMEOUT):
+        """
+        :param server_url: The address of the server.
+        :param api_token: The token that lets this computer in.
+        :param version: The version of the plugin.
+        :param instance: The name of this computer.
+        :param timeout: How many seconds to wait for the server.
+        """
         self.server_url = server_url.strip().rstrip('/')
         self.api_token = api_token.strip()
         self.version = version
@@ -297,9 +358,21 @@ class SyncClient(object):
 
     @property
     def supports_deletions(self):
+        """
+        Whether the server keeps deletions. Known after :meth:`server_info`.
+        """
         return DELETIONS in self.features
 
     def _request(self, method, endpoint, raw=False, **kwargs):
+        """
+        Send a request.
+
+        :param method: The HTTP method.
+        :param endpoint: The path on the server.
+        :param raw: Return the text of the reply, instead of reading it as JSON.
+        :param kwargs: What else ``requests`` has to know, such as the JSON to send.
+        :raises SyncError: When the server cannot be reached, refuses, or gives a reply that cannot be read.
+        """
         if not self.server_url:
             raise SyncError('No server URL is set. Enter one in Settings > SongSync.')
         headers = {'User-Agent': f'{CLIENT_NAME}/{self.version}'}
@@ -407,17 +480,25 @@ class SyncEngine(object):
     Runs one two-way sync.
     """
     def __init__(self, songs_manager, link_manager, client):
+        """
+        :param songs_manager: The database manager of the Songs plugin.
+        :param link_manager: The database manager with the :class:`~.db.SongLink` of each song.
+        :param client: The :class:`SyncClient` for the server.
+        """
         self.songs_manager = songs_manager
         self.link_manager = link_manager
         self.client = client
         self.openlyrics = OpenLyrics(songs_manager)
 
-    def run(self, cursor, progress=no_progress):
+    def run(self, cursor, progress=no_progress, review=None):
         """
         Pull the server's changes after ``cursor``, then push local changes.
 
         :param int cursor: The cursor saved by the previous sync.
         :param progress: Called as ``progress(stage, done, total)``, see :class:`Stage`. ``total`` is 0 when unknown.
+        :param review: Called before anything is sent, when there is something to send, with a list of
+            :class:`LocalChange`. Returns a dict of song UUID to :class:`Decision` (a song left out is held back), or
+            None to send nothing. Without it everything is sent.
         :return: A :class:`SyncReport`; save its ``cursor`` for the next sync.
         """
         report = SyncReport(cursor=cursor)
@@ -441,8 +522,75 @@ class SyncEngine(object):
             pairs += [(None, link) for link in self.link_manager.get_all_objects(SongLink)
                       if link.song_id is None and not link.deleted and link.server_revision is not None and
                       link.uuid not in skip]
+        if review is not None and pairs:
+            pairs = self._review(pairs, review, report, progress)
         self._push(pairs, report, progress)
         return report
+
+    def _review(self, pairs, review, report, progress):
+        """
+        Let the user decide about each ``(song, link)`` pair that would be sent, and discard what they reject.
+
+        :return: The pairs to send.
+        """
+        progress(Stage.COMPARING)
+        changes = self._local_changes(pairs)
+        decisions = review(changes)
+        if decisions is None:
+            report.cancelled = True
+            return []
+        to_send = []
+        for (song, link), change in zip(pairs, changes):
+            decision = decisions.get(link.uuid, Decision.HOLD)
+            if decision == Decision.SEND:
+                to_send.append((song, link))
+            elif decision == Decision.DISCARD:
+                self._discard(song, link, change, report)
+            else:
+                report.entries.append(LogEntry(Change.HELD, change.title, self.client.instance,
+                                               change.local_modified))
+        return to_send
+
+    def _local_changes(self, pairs):
+        """Describe ``(song, link)`` pairs that would be sent as :class:`LocalChange`, with the server's versions."""
+        known = {link.uuid: link.server_revision for _song, link in pairs if link.server_revision is not None}
+        remotes = {}
+        if known:
+            # The server's list of changes has the lyrics too, in far fewer requests than asking song by song.
+            for remote, _revision in self.client.changes(min(known.values()) - 1):
+                if remote['uuid'] in known and remote.get('deleted') is not True:
+                    remotes[remote['uuid']] = remote
+        changes = []
+        for song, link in pairs:
+            remote = remotes.get(link.uuid)
+            if song is None:
+                title = link.title or (remote or {}).get('title', '')
+                changes.append(LocalChange(link.uuid, title, Change.SENT_DELETE, remote=remote))
+            else:
+                kind = Change.SENT_NEW if link.server_revision is None else Change.SENT_UPDATE
+                changes.append(LocalChange(link.uuid, song.title, kind, self.openlyrics.song_to_xml(song),
+                                           song.last_modified, remote))
+        return changes
+
+    def _discard(self, song, link, change, report):
+        """Undo a change made here: go back to the server's version or, for a song it never had, delete it."""
+        if not change.can_discard:
+            raise ValueError('There is no version to go back to')
+        entry = LogEntry(Change.DISCARDED, change.title, self.client.instance, change.local_modified)
+        if change.kind == Change.SENT_NEW:
+            self._delete_song(song)
+            self.link_manager.delete_object(SongLink, link.id)
+        else:
+            # Updates the song in place or, when it was deleted here, creates it again.
+            song = self._import(change.remote['openlyrics'], song)
+            if song is None:
+                entry.kind = Change.FAILED
+            else:
+                link.song_id, link.song_created, link.title = song.id, song.create_date, song.title
+                link.server_revision = change.remote['revision']
+                link.local_modified = song.last_modified
+                self.link_manager.save_object(link)
+        report.entries.append(entry)
 
     def pending(self, cursor, local=True):
         """
@@ -579,14 +727,18 @@ class SyncEngine(object):
                 entry.kind = Change.SENT_RESTORE
         return report
 
-    def _delete_here(self, song, link, remote, report):
-        """Delete a song here because it was deleted on the server."""
-        title = song.title
+    def _delete_song(self, song):
+        """Delete a song from the library."""
         if 'songs_manager' in Registry().service_list and Registry().get('songs_manager') is self.songs_manager:
             # As OpenLP's own Delete: also removes the song's audio files and tells the library.
             delete_song(song.id)
         else:
             self.songs_manager.delete_object(Song, song.id)
+
+    def _delete_here(self, song, link, remote, report):
+        """Delete a song here because it was deleted on the server."""
+        title = song.title
+        self._delete_song(song)
         link.song_id = None
         link.deleted = True
         link.server_revision = remote['revision']
@@ -666,6 +818,14 @@ class SyncEngine(object):
         return links, gone
 
     def _apply_remote(self, remote, links, by_uuid, report):
+        """
+        Bring one change from the server to this computer, and note in the report what came of it.
+
+        :param remote: The song as the server gives it.
+        :param links: The links by the ID of their song.
+        :param by_uuid: The same links by their UUID.
+        :param report: The :class:`SyncReport` to add to.
+        """
         title = remote.get('title', '')
         computer = remote.get('pushed_by') or ''
         edited = parse_timestamp(remote.get('last_modified'))

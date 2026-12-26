@@ -71,6 +71,9 @@ class Ending:
         self.seconds = seconds
 
     def to_dict(self):
+        """
+        What is saved of it in a service file.
+        """
         return {'id': self.id, 'action': self.action, 'target': self.target, 'seconds': self.seconds}
 
     @classmethod

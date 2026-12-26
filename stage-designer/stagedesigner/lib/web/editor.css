@@ -1,0 +1,4 @@
+/* The rest is in stage.css and marks.css */
+#view { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.sd-dim { opacity: .12; }
+.sd-dim.chosen { opacity: .8; }

@@ -21,7 +21,6 @@
 """
 Keeps the background video of a theme on the screen: when it starts again, and when the next song has the same one.
 """
-import logging
 from pathlib import Path
 
 from openlp.core.common.i18n import translate
@@ -31,11 +30,7 @@ from openlp.core.ui import DisplayControllerType, HideMode
 from openlp.core.ui.media import MediaType
 
 from .tweak import Tweak
-
-log = logging.getLogger(__name__)
-
-# VLC's own limit. It is over 7 days of a video of 10 seconds, and OpenLP starts the video again after that.
-REPEATS = 65535
+from .vlcrepeat import repeat
 
 
 class ThemeVideo(Tweak):
@@ -43,21 +38,29 @@ class ThemeVideo(Tweak):
     OpenLP repeats a theme's video by stopping the player at the end and starting it again, and loads the video again
     with every item, also when it is the same one. Both close and open VLC's video output, which shows as black.
 
-    Here VLC gets to repeat the video by itself, and a video that is needed again is left alone. The repeating is an
-    option of the video, not of VLC as "VLC arguments" in OpenLP's settings are: those would repeat the videos of the
-    Media plugin too.
+    Here VLC gets to repeat the video by itself, and a video that is needed again is left alone. The videos of the Media
+    plugin have a tweak of their own, ``MediaLoop``.
     """
     key = 'theme video'
     readme_section = 'no-black-screen-with-theme-background-videos'
     is_on_by_default = True
 
     def title(self):
+        """
+        What it is called in the settings.
+        """
         return translate('TweaksPlugin', 'No black screen with theme background videos')
 
     def description(self):
+        """
+        When it helps, for the settings.
+        """
         return translate('TweaksPlugin', 'When they loop, and between songs.')
 
     def apply(self):
+        """
+        Have VLC repeat the videos of themes, and do not load one that is playing already.
+        """
         # What the live video was loaded as, once that was done here
         self.live_media = None
         self.media_controller = Registry().get('media_controller')
@@ -86,6 +89,9 @@ class ThemeVideo(Tweak):
         self.media_controller.load_video = load_video
 
     def remove(self):
+        """
+        Leave loading to OpenLP again.
+        """
         # Uncovers the classes' own methods
         del self.player.load, self.media_controller.load_video
 
@@ -122,23 +128,6 @@ def is_theme_video(media_info):
     """
     return bool(media_info.is_theme_background and media_info.is_background and
                 media_info.media_type == MediaType.Video)
-
-
-def repeat(media_list):
-    """
-    Have VLC repeat the only video in a list.
-
-    :param media_list: The ``vlc.MediaList``.
-    """
-    media_list.lock()
-    try:
-        media = media_list.item_at_index(0)
-    finally:
-        media_list.unlock()
-    if media is None:
-        log.warning('No video to repeat')
-        return
-    media.add_option(f':input-repeat={REPEATS}')
 
 
 def is_same_video(first, second):

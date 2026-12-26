@@ -42,18 +42,30 @@ Gap = namedtuple('Gap', ['cursor', 'has_above', 'has_below', 'is_last', 'empty_l
 
 
 def is_slide_split(block):
+    """
+    Whether a line is a split between slides.
+    """
     return block.text().strip() == SLIDE_SPLIT
 
 
 def is_optional_split(block):
+    """
+    Whether a line is an optional split.
+    """
     return block.text().strip() == OPTIONAL_SPLIT
 
 
 def _is_gap(block):
+    """
+    Whether a line has no text of a slide: it is empty, or an optional split.
+    """
     return not block.text().strip() or is_optional_split(block)
 
 
 def _blocks(document):
+    """
+    The lines of a document.
+    """
     block = document.firstBlock()
     while block.isValid():
         yield block
@@ -96,6 +108,9 @@ class CustomTextEdit(SlideTextEdit):
     split_markers = (SLIDE_SPLIT, OPTIONAL_SPLIT)
 
     def find_splits(self):
+        """
+        Each line that is a split, as a :class:`SlideSplit` by its number.
+        """
         splits = {}
         number = 1
         has_lines = False
@@ -127,6 +142,9 @@ class CustomTextEdit(SlideTextEdit):
         self.setTextCursor(cursor)
 
     def keyPressEvent(self, event):
+        """
+        Go out of a split before something is typed, as its line cannot have other text.
+        """
         is_editing_key = event.key() in (QtCore.Qt.Key.Key_Backspace, QtCore.Qt.Key.Key_Delete)
         is_new_line = event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter)
         if not is_editing_key and (is_new_line or event.text().isprintable() and event.text()):
@@ -134,6 +152,9 @@ class CustomTextEdit(SlideTextEdit):
         super().keyPressEvent(event)
 
     def insertFromMimeData(self, source):
+        """
+        Go out of a split before something is pasted, as its line cannot have other text.
+        """
         self._leave_split_marker()
         super().insertFromMimeData(source)
 
@@ -181,9 +202,17 @@ class CustomEditorWidget(SlideEditorWidget):
         return not self.text_edit.toPlainText().strip()
 
     def get_content(self):
+        """
+        What a linked preview shows: the slides.
+        """
         return self.get_slides()
 
     def build_slides(self, paginate=None):
+        """
+        The slides as they are on the screen.
+
+        :param paginate: Divides a text that is too long into slides. Without it, each text is one slide.
+        """
         document = self.text_edit.document()
         slides = []
         for number, blocks in enumerate(find_slides(document), 1):
