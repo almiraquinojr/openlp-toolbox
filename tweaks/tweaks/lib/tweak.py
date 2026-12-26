@@ -37,10 +37,16 @@ class Tweak:
     is_on_by_default = False
 
     def __init__(self):
+        """
+        It is not applied yet.
+        """
         self.is_applied = False
 
     @classmethod
     def setting(cls):
+        """
+        The setting that says whether the user wants it.
+        """
         return f'tweaks/{cls.key}'
 
     def title(self):

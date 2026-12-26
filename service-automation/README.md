@@ -21,7 +21,7 @@ it ends:
 
 ## When an item ends
 
-Under *When it ends*, choose one of these:
+Under *When It Ends*, choose one of these:
 
 | | Videos and audio | Songs, custom slides, Bible verses and images |
 |---|---|---|
@@ -77,7 +77,7 @@ Choose *Add Countdown* in the toolbar of the service, the button with a stopwatc
 - *For* takes the same time each time the item goes live.
 
 To play the opening video when it reaches zero, right-click the countdown, choose *Automation...*, and then the video
-under *When it ends*. If you choose nothing there, it stays at 00:00. It can also start by itself, under *Start*.
+under *When It Ends*. If you choose nothing there, it stays at 00:00. It can also start by itself, under *Start*.
 
 Under *Theme* you can give the countdown a theme of its own, which it then has whatever *Theme Level* is in OpenLP's
 settings. *Default* is the theme that other items in the service get. A computer that does not have the chosen theme uses

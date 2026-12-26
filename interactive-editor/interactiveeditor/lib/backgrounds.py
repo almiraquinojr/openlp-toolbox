@@ -82,10 +82,20 @@ def background_color(background):
 
 
 def media_folder():
+    """
+    The folder with the user's images and videos.
+    """
     return AppLocation.get_section_data_path('interactive_editor') / 'backgrounds'
 
 
 def _background_file(background, kind, suffixes):
+    """
+    The file of a background, or None when it is of another kind or not there.
+
+    :param background: The background, as it is saved.
+    :param kind: What the backgrounds of this kind start with.
+    :param suffixes: The suffixes that its file can have.
+    """
     if not background or not background.startswith(kind):
         return None
     name = background[len(kind):]
@@ -139,11 +149,17 @@ def background_css(background, is_first_frame=False):
 # ---- The files to choose from ----------------------------------------------------------------------------------------
 
 def _kind_of(path):
+    """
+    Whether a file is an image or a video by its name, or None for anything else.
+    """
     suffix = Path(path).suffix.lower()
     return IMAGE if suffix in IMAGE_SUFFIXES else VIDEO if suffix in VIDEO_SUFFIXES else None
 
 
 def is_media_file(path):
+    """
+    Whether a path is that of an image or video that is there.
+    """
     return _kind_of(path) is not None and Path(path).is_file()
 
 
@@ -159,6 +175,9 @@ def list_media():
 
 
 def _is_same_file(first, second):
+    """
+    Whether two files have the same contents.
+    """
     # (OpenLP's own builds do not have all of Python's modules: they have no filecmp)
     with open(first, 'rb') as first_file, open(second, 'rb') as second_file:
         while True:
@@ -309,9 +328,15 @@ class BackgroundStore:
     The file with the backgrounds of all songs and custom slides, by their number in OpenLP's databases.
     """
     def __init__(self, path=None):
+        """
+        :param path: The file to keep the backgrounds in, when that is not the usual one.
+        """
         self.path = path or AppLocation.get_section_data_path('interactive_editor') / 'backgrounds.json'
 
     def _read(self):
+        """
+        All that is saved. A file that cannot be read is put aside.
+        """
         try:
             data = json.loads(self.path.read_text(encoding='utf-8'))
             if isinstance(data, dict):

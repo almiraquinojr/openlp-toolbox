@@ -67,16 +67,27 @@ def options_after_load(player, file='video.mp4', is_background=True, is_theme_ba
 @pytest.mark.parametrize('version, supported', [
     ('3.1.7', True), ('3.1.8.dev2', True), ('3.1.6', False), ('3.2.0', False), ('4.0.0', False), (None, False)])
 def test_supported_versions(version, supported):
+    # GIVEN: A version of OpenLP
+    # WHEN: The plugin looks whether it can work with it
+    # THEN: Only 3.1.7 and later 3.1.x are supported
     assert is_supported(version) is supported
 
 
 def test_other_versions_disable_the_plugin(player, monkeypatch):
+    # GIVEN: Another OpenLP than 3.1.x
     monkeypatch.setattr(tweaksplugin, 'get_version', lambda: {'version': '3.2.0'})
+
+    # WHEN: The plugin is made
+    # THEN: It is disabled
     assert TweaksPlugin().status == PluginStatus.Disabled
 
 
 def test_theme_video_repeats(player):
+    # GIVEN: The plugin, switched on
     TweaksPlugin().initialise()
+
+    # WHEN: A theme's video is loaded
+    # THEN: VLC is told to repeat it
     assert options_after_load(player) == [':input-repeat=65535']
 
 
@@ -87,27 +98,46 @@ def test_theme_video_repeats(player):
     {'file': 'broken.mp4'},
 ])
 def test_others_do_not_repeat(player, video):
+    # GIVEN: The plugin, switched on
     TweaksPlugin().initialise()
+
+    # WHEN: A video that is not a theme's background on live is loaded
+    # THEN: VLC is not told to repeat it
     assert options_after_load(player, **video) == []
 
 
 def test_choice_is_kept(player, settings):
+    # GIVEN: The tweak was turned off in an earlier session
     settings.setValue(SETTING, False)
+
+    # WHEN: The plugin is switched on
     TweaksPlugin().initialise()
+
+    # THEN: VLC is not told to repeat a theme's video
     assert options_after_load(player) == []
 
 
 def test_switching_the_plugin_off_and_on(player):
+    # GIVEN: The plugin, switched on
     plugin = TweaksPlugin()
     plugin.initialise()
+
+    # WHEN: It is switched off
     plugin.toggle_status(PluginStatus.Inactive)
+
+    # THEN: OpenLP loads videos in its own way again
     assert options_after_load(player) == []
     assert 'load' not in vars(player)
+
+    # WHEN: It is switched on again
     plugin.toggle_status(PluginStatus.Active)
+
+    # THEN: VLC is told to repeat a theme's video
     assert options_after_load(player) == [':input-repeat=65535']
 
 
 def test_choosing_in_the_settings(player, settings, registry, qtbot):
+    # GIVEN: The plugin's page in the settings, with the tweak turned on
     form = QtWidgets.QWidget()
     qtbot.addWidget(form)
     form.register_post_process = lambda function: registry.execute(function)
@@ -117,17 +147,26 @@ def test_choosing_in_the_settings(player, settings, registry, qtbot):
     plugin.initialise()
     check_box = plugin.settings_tab.check_boxes[ThemeVideo.key]
     assert check_box.isChecked()
+
+    # WHEN: It is turned off, and the settings are cancelled
     check_box.setChecked(False)
     plugin.settings_tab.cancel()
+
+    # THEN: It is still turned on
     assert check_box.isChecked()
+
+    # WHEN: It is turned off, and then on, and the settings are saved
     for is_on, options in ((False, []), (True, [':input-repeat=65535'])):
         check_box.setChecked(is_on)
         plugin.settings_tab.save()
+
+        # THEN: The choice is kept, and used for the next video
         assert settings.value(SETTING) is is_on
         assert options_after_load(player) == options
 
 
 def test_failing_tweak_does_not_stop_the_others(player):
+    # GIVEN: A tweak that cannot be applied, before the others
     class Failing(Tweak):
         key = 'theme video'
 
@@ -136,17 +175,25 @@ def test_failing_tweak_does_not_stop_the_others(player):
     plugin = TweaksPlugin()
     failing = Failing()
     plugin.tweaks.insert(0, failing)
+
+    # WHEN: The plugin is switched on
     plugin.initialise()
+
+    # THEN: Only that tweak is not applied
     assert not failing.is_applied
     assert options_after_load(player) == [':input-repeat=65535']
 
 
 def test_tweaks_are_described(player):
+    # GIVEN: All tweaks, and the README
     keys = [tweak.key for tweak in tweaksplugin.TWEAKS]
     assert len(set(keys)) == len(keys) and 'status' not in keys
     readme = (Path(__file__).parents[1] / 'README.md').read_text(encoding='utf-8')
     sections = [heading.lower().replace(' ', '-') for heading in re.findall('^### (.*)$', readme, re.MULTILINE)]
+
+    # WHEN: Each is looked up
     for tweak in TweaksPlugin().tweaks:
+        # THEN: It has a name and a description, and the README has the section that it links to
         assert tweak.title() and tweak.description()
         assert tweak.readme_section in sections
 
@@ -219,9 +266,13 @@ def show(media, item, source=DisplayControllerType.Live, is_theme_background=Tru
 @pytest.mark.parametrize('next_video, is_loaded', [
     ('one/a.mp4', False), ('two/a.mp4', False), ('three/a.mp4', True), ('one/b.mp4', True), ('gone/a.mp4', True)])
 def test_same_video_plays_on(media, video, next_video, is_loaded):
+    # GIVEN: A song with a video in its theme, live
     TweaksPlugin().initialise()
     assert show(media, song(video / 'one/a.mp4'))
     item = song(video / next_video)
+
+    # WHEN: Another song goes live
+    # THEN: The video is only loaded when it is another one, and otherwise plays on
     assert show(media, item) is is_loaded
     assert is_loaded or item.media_length == 4000
 
@@ -236,16 +287,24 @@ def test_same_video_plays_on(media, video, next_video, is_loaded):
     lambda media: media.current_media_players.clear(),
 ])
 def test_video_that_is_not_simply_playing_is_loaded(media, video, change):
+    # GIVEN: A song with a video in its theme, live, and something that has happened to the video since
     TweaksPlugin().initialise()
     show(media, song(video / 'one/a.mp4'))
     change(media)
+
+    # WHEN: A song with the same video goes live
+    # THEN: The video is loaded
     assert show(media, song(video / 'one/a.mp4'))
 
 
 def test_other_items_are_loaded(media, video):
+    # GIVEN: A song with a video in its theme, live
     TweaksPlugin().initialise()
     same = song(video / 'one/a.mp4')
     show(media, same)
+
+    # WHEN: The video is for the preview, a song with audio, or an item of the Media plugin
+    # THEN: It is loaded each time
     assert show(media, same, source=DisplayControllerType.Preview)
     assert show(media, song(video / 'one/a.mp4', ItemCapabilities.HasBackgroundAudio))
     assert show(media, same, is_theme_background=False)
@@ -253,19 +312,28 @@ def test_other_items_are_loaded(media, video):
 
 def test_turning_it_on_loads_the_video_once_more(media, video, settings):
     """The video that is playing then does not repeat by itself"""
+    # GIVEN: A theme's video that was loaded before the tweak was turned on
     settings.setValue(SETTING, False)
     plugin = TweaksPlugin()
     plugin.initialise()
     item = song(video / 'one/a.mp4')
     show(media, item)
+
+    # WHEN: The tweak is turned on
     settings.setValue(SETTING, True)
     plugin.config_update()
+
+    # THEN: The same video is loaded once, and plays on after that
     assert show(media, item)
     assert not show(media, item)
     plugin.config_update()
     assert not show(media, item)
+
+    # WHEN: The tweak is turned off
     settings.setValue(SETTING, False)
     plugin.config_update()
+
+    # THEN: The video is loaded each time, as OpenLP does
     assert show(media, item)
     assert 'load_video' not in vars(media) and 'load' not in vars(media.vlc_playerpl)
 
@@ -290,7 +358,11 @@ def hide(media, registry, video):
 
 @pytest.mark.parametrize('name', ['songs', 'custom', 'bibles'])
 def test_hidden_video_comes_back(hide, name):
+    # GIVEN: The plugin, switched on, and an item with a video in its theme
     TweaksPlugin().initialise()
+
+    # WHEN: The screen is hidden in each way, and shown again
+    # THEN: The video is only shown again when just the theme is on the screen
     assert hide(name, HideMode.Blank) == ['blank']
     assert hide(name, HideMode.Theme) == ['blank', True]
     assert hide(name, HideMode.Screen) == ['blank']
@@ -304,21 +376,34 @@ def test_hidden_video_comes_back(hide, name):
     lambda media: media.current_media_players.clear(),
 ])
 def test_other_videos_are_left_to_openlp(hide, media, change):
+    # GIVEN: A video that OpenLP shows itself, or none
     TweaksPlugin().initialise()
     change(media)
+
+    # WHEN: Only the theme is shown
+    # THEN: The plugin does nothing
     assert hide('songs', HideMode.Theme) == ['blank']
 
 
 def test_preview_does_not_show_a_video(hide):
+    # GIVEN: The plugin, switched on
     TweaksPlugin().initialise()
+
+    # WHEN: Only the theme is shown in the preview
+    # THEN: No video is shown
     assert True not in hide('songs', HideMode.Theme, is_live=False)
 
 
 def test_turning_off_hidden_video(hide, settings):
+    # GIVEN: The plugin, switched on
     plugin = TweaksPlugin()
     plugin.initialise()
+
+    # WHEN: The tweak is turned off
     settings.setValue(HiddenVideo.setting(), False)
     plugin.config_update()
+
+    # THEN: OpenLP hides videos in its own way again
     assert hide('songs', HideMode.Theme) == ['blank']
     assert hide('custom', HideMode.Theme) == [] and hide('custom', None) == []
 
@@ -370,11 +455,20 @@ def media_loop(live_media):
 
 @pytest.mark.parametrize('is_on, options', [(True, [':input-repeat=65535']), (False, [])])
 def test_media_repeats_when_chosen(live_media, media_loop, is_on, options):
+    # GIVEN: A video of the Media plugin, with the loop button on or off
     live_media.loop(is_on)
+
+    # WHEN: It plays
     live_media.play()
+
+    # THEN: VLC is only told to repeat it when the button is on
     assert live_media.options() == options
+
+    # WHEN: It gets close to its end
     live_media.time = 9800
     media_loop.on_tick()
+
+    # THEN: There is nothing to do then
     assert not media_loop.timer.isActive()
 
 
@@ -383,46 +477,74 @@ def test_media_repeats_when_chosen(live_media, media_loop, is_on, options):
     lambda controller: setattr(controller.media_info, 'is_background', True),
 ])
 def test_media_loop_leaves_others_alone(live_media, media_loop, change):
+    # GIVEN: Something else than a video of the Media plugin on live, with the loop button on
     live_media.loop(True)
     change(live_media.controller)
+
+    # WHEN: It plays
     live_media.play()
+
+    # THEN: VLC is not told to repeat it
     assert live_media.options() == []
 
 
 def test_media_ends_when_loop_is_turned_off(live_media, media_loop):
+    # GIVEN: A video that repeats
     live_media.loop(True)
     live_media.play()
+
+    # WHEN: The loop button is turned off, halfway through the video
     live_media.loop(False)
     live_media.time = 5000
     media_loop.on_tick()
+
+    # THEN: There is nothing to do yet
     assert not media_loop.timer.isActive()
+
+    # WHEN: The end is near
     live_media.time = 9500
     media_loop.on_tick()
+
+    # THEN: The plugin waits for the very end, and stops the video there
     assert media_loop.timer.isActive()
     media_loop.on_near_end()
     live_media.stop.assert_called_once_with()
+
+    # WHEN: The video is played again
     # Played again, it does not repeat
     live_media.state = VlCState.Stopped
     live_media.play()
+
+    # THEN: VLC is told not to repeat it
     assert live_media.options() == [':input-repeat=65535', ':input-repeat=0']
 
 
 def test_media_goes_back_when_loop_is_turned_on(live_media, media_loop):
+    # GIVEN: A video that plays once
     live_media.loop(False)
     live_media.play()
+
+    # WHEN: The loop button is turned on, and the end is near
     live_media.loop(True)
     live_media.time = 9500
     media_loop.on_near_end()
+
+    # THEN: The video goes back to its start, and is not stopped
     assert live_media.seeks() == [0]
     live_media.stop.assert_not_called()
 
 
 def test_paused_media_keeps_what_vlc_was_told(live_media, media_loop):
+    # GIVEN: A video that plays once, paused
     live_media.loop(False)
     live_media.play()
     live_media.state = VlCState.Paused
+
+    # WHEN: The loop button is turned on, and the video plays on
     live_media.loop(True)
     live_media.play()
+
+    # THEN: VLC is told nothing, as it only listens when a video starts
     assert live_media.options() == [] and not media_loop.is_repeating
 
 
@@ -433,18 +555,28 @@ def test_paused_media_keeps_what_vlc_was_told(live_media, media_loop):
     lambda live_media: setattr(live_media.controller, 'vlc_media', MagicMock()),
 ])
 def test_media_is_checked_again_at_the_end(live_media, media_loop, change):
+    # GIVEN: A repeating video near its end, with the loop button just turned off
     live_media.loop(True)
     live_media.play()
     live_media.loop(False)
     live_media.time = 9500
     media_loop.on_tick()
+
+    # WHEN: Something changes in the last moment
     change(live_media)
     media_loop.on_near_end()
+
+    # THEN: The video is not stopped
     live_media.stop.assert_not_called()
 
 
 def test_turning_off_media_loop(live_media, media_loop):
+    # GIVEN: The tweak is turned off
     media_loop.set_applied(False)
+
+    # WHEN: A video plays with the loop button on
     live_media.loop(True)
     live_media.play()
+
+    # THEN: OpenLP plays it in its own way
     assert live_media.options() == [] and 'play' not in vars(live_media.player)

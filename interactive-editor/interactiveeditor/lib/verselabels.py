@@ -29,14 +29,15 @@ LABEL_NAMES = '|'.join(re.escape(name) for name in VerseType.names)
 # A line that is a section label
 TAG_PATTERN = re.compile(r'^\[(' + LABEL_NAMES + r')\s*(\d*)\]$')
 
+# Blue, green, orange, purple, blue-gray, red and teal
 TAG_COLORS = {
-    VerseType.Verse: '#2196F3',       # blue
-    VerseType.Chorus: '#4CAF50',      # green
-    VerseType.Bridge: '#FF9800',      # orange
-    VerseType.PreChorus: '#9C27B0',   # purple
-    VerseType.Intro: '#607D8B',       # blue-gray
-    VerseType.Ending: '#F44336',      # red
-    VerseType.Other: '#009688',       # teal
+    VerseType.Verse: '#2196F3',
+    VerseType.Chorus: '#4CAF50',
+    VerseType.Bridge: '#FF9800',
+    VerseType.PreChorus: '#9C27B0',
+    VerseType.Intro: '#607D8B',
+    VerseType.Ending: '#F44336',
+    VerseType.Other: '#009688',
 }
 
 

@@ -143,6 +143,13 @@ class InteractiveModeMixin:
         self.classic_mode_button.setChecked(True)
 
     def _add_mode_button(self, mode, text, tooltip):
+        """
+        Add one of the two buttons of the switch.
+
+        :param mode: The mode that it is for.
+        :param text: What that is called.
+        :param tooltip: What it does.
+        """
         button = QtWidgets.QToolButton(self.mode_switch)
         button.setText(text)
         button.setToolTip(tooltip)
@@ -154,6 +161,9 @@ class InteractiveModeMixin:
         return button
 
     def _on_mode_clicked(self, mode):
+        """
+        Go to a mode, unless it is in use.
+        """
         if mode != self.mode_stack.currentIndex():
             self.on_mode_toggle()
 
@@ -175,30 +185,39 @@ class InteractiveModeMixin:
         toolbar.add_toolbar_action(
             'optionalSplit', icon=editor_icon('optional_split'),
             tooltip=translate('InteractiveEditorPlugin', 'Optional split: only split here if the text does not fit '
-                              '(Ctrl+Shift+Enter)'),
+                              '(Ctrl+Shift+Enter).'),
             triggers=lambda: editor.insert_optional_split())
         toolbar.addSeparator()
         toolbar.add_toolbar_action(
-            'bold', icon=UiIcons().bold, tooltip=translate('InteractiveEditorPlugin', 'Bold'),
+            'bold', icon=UiIcons().bold, tooltip=translate('InteractiveEditorPlugin', 'Bold.'),
             triggers=lambda: editor.toggle_formatting('st'))
         toolbar.add_toolbar_action(
-            'italic', icon=UiIcons().italic, tooltip=translate('InteractiveEditorPlugin', 'Italic'),
+            'italic', icon=UiIcons().italic, tooltip=translate('InteractiveEditorPlugin', 'Italic.'),
             triggers=lambda: editor.toggle_formatting('it'))
         self.formatting_tags_button = self._add_menu_button(
-            'formattingTags', editor_icon('formatting_tags'), translate('InteractiveEditorPlugin', 'Formatting tags'),
+            'formattingTags', editor_icon('formatting_tags'), translate('InteractiveEditorPlugin', 'Formatting tags.'),
             editor.create_formatting_menu)
         toolbar.addSeparator()
         # (Ctrl+= is Ctrl++ without Shift)
         self.text_smaller_action = self._add_text_size_action(
             'textSmaller', editor_icon('text_smaller'),
-            translate('InteractiveEditorPlugin', 'Smaller text in the editor (Ctrl+-)'), -1, ['Ctrl+-'])
+            translate('InteractiveEditorPlugin', 'Smaller text in the editor (Ctrl+-).'), -1, ['Ctrl+-'])
         self.text_larger_action = self._add_text_size_action(
             'textLarger', editor_icon('text_larger'),
-            translate('InteractiveEditorPlugin', 'Larger text in the editor (Ctrl++)'), 1, ['Ctrl++', 'Ctrl+='])
+            translate('InteractiveEditorPlugin', 'Larger text in the editor (Ctrl++).'), 1, ['Ctrl++', 'Ctrl+='])
         editor.set_toolbar(toolbar)
         self._set_text_size(self.settings.value('interactive_editor/text size'))
 
     def _add_text_size_action(self, name, icon, tooltip, step, shortcuts):
+        """
+        Add a tool that changes the size of the text, also with the keyboard.
+
+        :param name: The name of the action.
+        :param icon: Its icon.
+        :param tooltip: What it does.
+        :param step: How many sizes larger, or smaller when below zero.
+        :param shortcuts: The keys for it.
+        """
         action = self.editor_toolbar.add_toolbar_action(name, icon=icon, tooltip=tooltip,
                                                         triggers=lambda: self.on_text_size_step(step))
         action.setShortcuts([QtGui.QKeySequence(shortcut) for shortcut in shortcuts])
@@ -216,12 +235,25 @@ class InteractiveModeMixin:
         self.settings.setValue('interactive_editor/text size', self.interactive_editor.text_edit.text_size)
 
     def _set_text_size(self, percent):
+        """
+        Set the size of the text, and only offer the sizes that are left.
+
+        :param percent: The size, in percent of the form's.
+        """
         text_edit = self.interactive_editor.text_edit
         text_edit.set_text_size(percent)
         self.text_smaller_action.setEnabled(text_edit.text_size > TEXT_SIZES[0])
         self.text_larger_action.setEnabled(text_edit.text_size < TEXT_SIZES[-1])
 
     def _add_menu_button(self, name, icon, tooltip, create_menu):
+        """
+        Add a tool that opens a menu.
+
+        :param name: The name of the button.
+        :param icon: Its icon.
+        :param tooltip: What it is for.
+        :param create_menu: Makes the menu. It is given the button.
+        """
         button = QtWidgets.QToolButton(self.editor_toolbar)
         button.setObjectName(name)
         button.setIcon(icon)
@@ -243,6 +275,9 @@ class InteractiveModeMixin:
 
     @property
     def is_interactive(self):
+        """
+        Whether the interactive editor is in use now.
+        """
         return self.has_interactive_mode and self.mode_stack.currentIndex() == INTERACTIVE
 
     def on_mode_toggle(self):
@@ -313,6 +348,9 @@ class InteractiveModeMixin:
             self._center_on(center)
 
     def _center_on(self, point):
+        """
+        Move the form, with its middle on a point of the screen.
+        """
         frame = self.frameGeometry()
         frame.moveCenter(point)
         self.move(frame.topLeft())
@@ -331,6 +369,9 @@ class InteractiveModeMixin:
             QtCore.QTimer.singleShot(0, self._restore_interactive_mode)
 
     def _restore_interactive_mode(self):
+        """
+        Go to the interactive editor when the form opens, as it was used last.
+        """
         if self.isVisible() and not self.is_interactive and self._enter_interactive_mode():
             self._on_mode_changed()
 
@@ -400,6 +441,13 @@ class InteractiveModeMixin:
                 self._preview_link = link_class(controller)
 
     def _on_interactive_data_changed(self, content, theme_name, slide_index):
+        """
+        Show an edit in the Preview panel, when the form was opened from there.
+
+        :param content: The verses or slides.
+        :param theme_name: The theme they have.
+        :param slide_index: The slide the cursor is in.
+        """
         if self._preview_link and self.is_interactive:
             try:
                 self._preview_link.update(content, theme_name, slide_index, self.interactive_editor.get_parts())
@@ -407,5 +455,8 @@ class InteractiveModeMixin:
                 log.exception('Could not update the Preview panel')
 
     def _on_theme_changed(self, theme_name):
+        """
+        Show the slides with the theme that was chosen.
+        """
         if self.is_interactive:
             self.interactive_editor.set_theme(theme_name)

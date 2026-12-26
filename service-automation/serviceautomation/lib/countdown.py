@@ -89,6 +89,9 @@ class Countdown:
         self.until = until
 
     def to_dict(self):
+        """
+        What is saved of it in a service file.
+        """
         return {'text': self.text, 'seconds': self.seconds, 'until': self.until}
 
     @classmethod
@@ -114,6 +117,9 @@ class Countdown:
         return UNKNOWN if self.until else format_seconds(self.seconds)
 
     def title(self):
+        """
+        Its name in the service.
+        """
         if self.until:
             title = translate('ServiceAutomationPlugin', 'Countdown to {time}').format(time=show_time(self.until))
         else:
@@ -200,6 +206,9 @@ class CountdownRunner(QtCore.QObject, RegistryProperties):
     Has the time go on while a countdown is live.
     """
     def __init__(self):
+        """
+        Without a countdown that is live yet.
+        """
         super().__init__()
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(INTERVAL)
@@ -212,13 +221,22 @@ class CountdownRunner(QtCore.QObject, RegistryProperties):
         self.is_telling = False
 
     def now(self):
+        """
+        The time it is. Tests replace this.
+        """
         return datetime.now()
 
     def start(self):
+        """
+        Follow what is live from now on.
+        """
         self.live_controller.slidecontroller_changed.connect(self.on_live_changed)
         self.on_live_changed()
 
     def stop(self):
+        """
+        Leave the live item as it is, and do not follow what is live any more.
+        """
         self.timer.stop()
         self.item = None
         self.live_controller.slidecontroller_changed.disconnect(self.on_live_changed)
@@ -230,6 +248,9 @@ class CountdownRunner(QtCore.QObject, RegistryProperties):
         return self.item is not None and self.item is self.live_controller.service_item and self.now() >= self.end
 
     def on_live_changed(self):
+        """
+        Start the countdown that went live, or stop the one that no longer is.
+        """
         if self.is_telling:
             return
         item = self.live_controller.service_item
@@ -249,6 +270,9 @@ class CountdownRunner(QtCore.QObject, RegistryProperties):
             self.show_on_displays()
 
     def on_tick(self):
+        """
+        Show the time that is left, when that is another one than before.
+        """
         if self.item is not self.live_controller.service_item:
             # OpenLP is busy with the next item
             return
@@ -265,6 +289,9 @@ class CountdownRunner(QtCore.QObject, RegistryProperties):
         self.tell()
 
     def show_on_displays(self):
+        """
+        Put the time in the slide that is on the displays and in the live panel.
+        """
         script = SCRIPT % json.dumps(self.shown)
         for display in [*self.live_controller.displays, self.live_controller.preview_display]:
             display._run_javascript(script)

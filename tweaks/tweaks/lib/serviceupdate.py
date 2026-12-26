@@ -54,6 +54,9 @@ class ServiceUpdate(Tweak):
     is_on_by_default = True
 
     def __init__(self):
+        """
+        Without any edits yet.
+        """
         super().__init__()
         # By the name of the plugin and the ID: the rows of the service as OpenLP has them, each with its item before
         # the edit
@@ -65,12 +68,21 @@ class ServiceUpdate(Tweak):
         self.timer.timeout.connect(self.update_service)
 
     def title(self):
+        """
+        What it is called in the settings.
+        """
         return translate('TweaksPlugin', 'Edited songs and custom slides change in the service')
 
     def description(self):
+        """
+        When it helps, for the settings.
+        """
         return translate('TweaksPlugin', 'As soon as they are saved, also when they are live.')
 
     def apply(self):
+        """
+        Have OpenLP tell this tweak when a song or custom slide is saved, and SQLAlchemy when its theme is set.
+        """
         # active_history: get the old value from the database if needed
         event.listen(Song.theme_name, 'set', self.on_song_theme_set, active_history=True)
         event.listen(CustomSlide.theme_name, 'set', self.on_custom_theme_set, active_history=True)
@@ -78,6 +90,9 @@ class ServiceUpdate(Tweak):
         Registry().register_function('custom_changed', self.on_custom_changed)
 
     def remove(self):
+        """
+        Leave the service to OpenLP again.
+        """
         Registry().remove_function('song_changed', self.on_song_changed)
         Registry().remove_function('custom_changed', self.on_custom_changed)
         event.remove(Song.theme_name, 'set', self.on_song_theme_set)
@@ -87,15 +102,27 @@ class ServiceUpdate(Tweak):
         self.previous_themes.clear()
 
     def on_song_theme_set(self, song, _theme, previous_theme, _initiator):
+        """
+        Remember the theme that a song had.
+        """
         self.previous_themes[SONGS, song.id] = previous_theme
 
     def on_custom_theme_set(self, custom_slide, _theme, previous_theme, _initiator):
+        """
+        Remember the theme that custom slides had.
+        """
         self.previous_themes[CUSTOM, custom_slide.id] = previous_theme
 
     def on_song_changed(self, song_id):
+        """
+        A song was saved.
+        """
         self.on_changed(SONGS, song_id)
 
     def on_custom_changed(self, custom_id):
+        """
+        Custom slides were saved.
+        """
         self.on_changed(CUSTOM, custom_id)
 
     def on_changed(self, name, item_id):

@@ -76,6 +76,9 @@ class ServiceAutomationPlugin(Plugin):
     Starts items of the service by itself: at a time, or when another one ends.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin. From now on service files keep what was chosen, also while it is not active.
+        """
         super().__init__('service_automation', version=__version__)
         self.weight = -1
         self.advancer = None
@@ -96,9 +99,15 @@ class ServiceAutomationPlugin(Plugin):
             keep_in_service_files()
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on a supported OpenLP.
+        """
         return is_supported(get_version()['version'])
 
     def initialise(self):
+        """
+        Start everything the plugin does.
+        """
         super().initialise()
         if self.advancer is None:
             self.countdown_runner = CountdownRunner()
@@ -129,6 +138,9 @@ class ServiceAutomationPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('ServiceAutomationPlugin', '<strong>Service Automation</strong><br />Starts items of the '
                          'service by itself: at a time, or when another one ends, such as a welcome image after a '
                          'video. Right-click an item in the service and choose <em>Automation</em>. '

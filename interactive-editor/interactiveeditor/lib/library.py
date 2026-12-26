@@ -47,6 +47,9 @@ def library_path(background):
 
 
 def _library_plugin(kind):
+    """
+    OpenLP's plugin with the images or videos, or None when it is switched off.
+    """
     plugin = Registry().get(LIBRARIES[kind][0])
     return plugin if plugin and plugin.is_active() and plugin.media_item else None
 
@@ -61,12 +64,18 @@ def has_library(kind):
 
 
 def _image_picture(media_item, item, path):
+    """
+    The file to show an image with: the small picture OpenLP has made, or else the image.
+    """
     # OpenLP made this small one for its own list
     thumbnail = media_item.generate_thumbnail_path(item)
     return thumbnail if thumbnail.is_file() else path
 
 
 def _video_picture(path):
+    """
+    The file to show a video with, or None when it has no still.
+    """
     # OpenLP has no pictures of videos, and making one takes seconds. Those that were used before have one
     copy = media_folder() / path.name
     still = still_paths(copy)[1]

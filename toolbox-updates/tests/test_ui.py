@@ -66,69 +66,111 @@ def checker(settings):
 
 
 def test_up_to_date(make_dialog):
+    # GIVEN: A plugin without an update
+    # WHEN: The window opens
     dialog = make_dialog(info('0.4.0'))
+
+    # THEN: It says so, and there is nothing to update
     assert shown(dialog) == ['SongSync', '0.4.0', 'Up to date']
     assert not dialog.update_button.isVisible()
 
 
 def test_needs_another_openlp(make_dialog):
+    # GIVEN: An update that is not for this OpenLP
+    # WHEN: The window opens
     dialog = make_dialog(info(is_supported=False))
+
+    # THEN: It says why the plugin is not updated, and there is nothing to update
     assert shown(dialog)[2] == '0.4.1 needs another OpenLP'
     assert not dialog.update_button.isVisible()
 
 
 def test_update(make_dialog, qtbot):
+    # GIVEN: The window with a plugin that has an update
     updater = MagicMock()
     plugin = info()
     dialog = make_dialog(plugin, updater)
     assert shown(dialog)[2] == '0.4.1'
+
+    # WHEN: The update is started, and the window is closed before it is done
     dialog.update_button.click()
     dialog.reject()
+
+    # THEN: The window stays open until the update is downloaded
     assert dialog.isVisible(), 'it stays open while downloading'
     qtbot.waitUntil(lambda: not dialog.is_downloading)
     updater.download.assert_called_once_with(plugin)
     assert shown(dialog)[2] == '0.4.1, when OpenLP closes'
     assert not dialog.update_button.isVisible()
+
+    # WHEN: It is closed after that
     dialog.close_button.click()
+
+    # THEN: It closes
     assert not dialog.isVisible()
 
 
 @pytest.mark.parametrize('error, text', [
     (UpdateError('No internet'), 'No internet'), (RuntimeError('bug'), 'Something went wrong')])
 def test_update_fails(make_dialog, qtbot, error, text):
+    # GIVEN: An update that cannot be downloaded
     dialog = make_dialog(info(), MagicMock(download=MagicMock(side_effect=error)))
+
+    # WHEN: The update is started
     dialog.update_button.click()
     qtbot.waitUntil(lambda: not dialog.is_downloading)
+
+    # THEN: The window says what went wrong
     assert dialog.message_label.text().startswith(text)
     assert dialog.update_button.isVisible(), 'it can be tried again'
 
 
 def test_check_once_a_day(checker, settings, qtbot):
+    # GIVEN: An update to be found
     checker.updater.check.return_value = [info()]
+
+    # WHEN: OpenLP starts
     checker.check_on_start()
+
+    # THEN: The window opens, and the day is remembered
     qtbot.waitUntil(lambda: checker.show_dialog.called)
     assert settings.value('toolbox_updates/last check') == date.today().isoformat()
     qtbot.waitUntil(lambda: not updatesdialog.is_busy())
+
+    # WHEN: OpenLP starts again on that day
     checker.check_on_start()
+
+    # THEN: Nothing is checked
     assert not updatesdialog.is_busy()
 
 
 def test_check_turned_off(checker, settings):
+    # GIVEN: The check at the start is turned off
     settings.setValue('toolbox_updates/check on start', False)
+
+    # WHEN: OpenLP starts
     checker.check_on_start()
+
+    # THEN: Nothing is checked
     assert not updatesdialog.is_busy()
 
 
 @pytest.mark.parametrize('is_asked', [True, False])
 def test_nothing_new(checker, qtbot, is_asked):
+    # GIVEN: A plugin without an update
     checker.updater.check.return_value = [info('0.4.0')]
+
+    # WHEN: The updates are checked
     checker.check(is_asked)
     qtbot.waitUntil(lambda: not updatesdialog.is_busy())
+
+    # THEN: The window only opens when the user asked for the check
     assert checker.show_dialog.called is is_asked
 
 
 def test_update_after_check(checker, qtbot):
     """The window opens when the thread of the check is gone, as the download needs one too"""
+    # GIVEN: An update to be found, and a window that is clicked through by itself
     del checker.show_dialog
     checker.updater.check.return_value = [info()]
     seen = []
@@ -150,34 +192,50 @@ def test_update_after_check(checker, qtbot):
     timer = QtCore.QTimer()
     timer.timeout.connect(click)
     timer.start(50)
+
+    # WHEN: The updates are checked
     with patch.object(toolboxupdatesplugin, 'UpdatesDialog', WatchedDialog):
         checker.check(is_asked=False)
         qtbot.waitUntil(lambda: len(seen) == 2)
     timer.stop()
+
+    # THEN: The thread was free when the window opened, and the update was downloaded
     assert seen == [False, '0.4.1, when OpenLP closes']
 
 
 @pytest.mark.parametrize('is_asked', [True, False])
 def test_offline(checker, settings, qtbot, is_asked):
     """Only told when asked, and tried again at the next start"""
+    # GIVEN: No internet
     checker.updater.check.side_effect = UpdateError('No internet')
+
+    # WHEN: The updates are checked
     with patch.object(QtWidgets.QMessageBox, 'warning') as warning:
         checker.check(is_asked)
         qtbot.waitUntil(lambda: not updatesdialog.is_busy())
+
+    # THEN: Only a user who asked is told, and the check does not count for today
     assert warning.called is is_asked
     assert settings.value('toolbox_updates/last check') == ''
 
 
 def test_plugin(settings, state, registry, qtbot):
+    # GIVEN: The plugin with its action in the Tools menu
     registry.register('main_window', None)
     menu = QtWidgets.QMenu()
     qtbot.addWidget(menu)
     plugin = ToolboxUpdatesPlugin()
     plugin.add_tools_menu_item(menu)
+
+    # THEN: The action is hidden while the plugin is not active
     assert plugin.name == 'toolbox_updates' and not plugin.check_action.isVisible()
+
+    # WHEN: The plugin is switched on, off and on again
     with patch.object(toolboxupdatesplugin.atexit, 'register') as register:
         plugin.initialise()
         plugin.finalise()
         plugin.initialise()
+
+    # THEN: Updates are installed at the exit once, and the action is shown
     register.assert_called_once_with(plugin.checker.updater.install_ready)
     assert plugin.check_action.isVisible()

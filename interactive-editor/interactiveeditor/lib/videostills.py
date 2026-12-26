@@ -50,6 +50,9 @@ class Frames:
     threads of its own.
     """
     def __init__(self):
+        """
+        Without any pictures yet.
+        """
         self.width = self.height = 0
         # The size the video has on the screen. The one VLC gives with the pictures can be rounded up
         self.shape = None
@@ -57,6 +60,9 @@ class Frames:
         self._buffer = None
 
     def on_format(self, _opaque, chroma, width, height, pitches, lines):
+        """
+        VLC tells how large its pictures are, and is told how large to make them, and in which format.
+        """
         scale = min(1, LARGEST_WIDTH / max(1, width[0]))
         self.width, self.height = max(1, round(width[0] * scale)), max(1, round(height[0] * scale))
         width[0], height[0] = self.width, self.height
@@ -67,10 +73,16 @@ class Frames:
         return 1
 
     def on_lock(self, _opaque, planes):
+        """
+        VLC asks where to put the next picture.
+        """
         planes[0] = ctypes.addressof(self._buffer)
         return None
 
     def on_show(self, _opaque, _picture):
+        """
+        VLC has made a picture: keep it when it is the first, or as the still until that is far enough in the video.
+        """
         moment = time.monotonic()
         if self.first is None:
             self.first = self.still = ctypes.string_at(self._buffer, self.width * self.height * 4)
@@ -79,9 +91,19 @@ class Frames:
             self.still = ctypes.string_at(self._buffer, self.width * self.height * 4)
 
     def is_done(self):
+        """
+        Whether both pictures are there.
+        """
         return self.first is not None and time.monotonic() - self.first_moment > STILL_MOMENT
 
     def save(self, data, path):
+        """
+        Save a picture in the shape that the video has on the screen.
+
+        :param data: The picture as VLC gave it.
+        :param path: The file to save it in.
+        :return: Whether it was saved.
+        """
         image = QtGui.QImage(data, self.width, self.height, self.width * 4, QtGui.QImage.Format.Format_RGB32)
         if self.shape and self.shape[0] and self.shape[1]:
             height = round(self.width * self.shape[1] / self.shape[0])

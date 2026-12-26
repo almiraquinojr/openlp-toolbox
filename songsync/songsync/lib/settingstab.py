@@ -23,16 +23,16 @@ The settings tab for the SongSync community plugin.
 """
 import html
 import socket
-import threading
 
 import qtawesome as qta
 from PyQt5 import QtCore, QtWidgets
 
 from openlp.core.common.i18n import translate
 from openlp.core.lib.settingstab import SettingsTab
+from openlp.core.threading import ThreadWorker, run_thread
 
-from .sync import (CHECK_TIMEOUT, SERVER_ONLINE, SERVER_TOKEN_REJECTED, SyncClient, SyncError,
-                   is_unencrypted_internet_url)
+from .sync import CHECK_TIMEOUT, SERVER_ONLINE, SERVER_TOKEN_REJECTED, SyncClient, SyncError, \
+    is_unencrypted_internet_url
 
 # The server status shown next to the server settings.
 STATUS_NOT_SET, STATUS_CHECKING, STATUS_ONLINE, STATUS_TOKEN_REJECTED, STATUS_OFFLINE = \
@@ -49,15 +49,46 @@ STATUS_ICON_SIZE = 16
 EDIT_DELAY_MS = 800
 
 
+class CheckWorker(ThreadWorker):
+    """
+    Checks the server on a thread of its own.
+    """
+    # The check's number, the status and its details
+    checked = QtCore.pyqtSignal(int, str, str)
+
+    def __init__(self, number, client):
+        """
+        :param int number: The number of the check, to tell its answer from those of others.
+        :param SyncClient client: The client for the server to check.
+        """
+        super().__init__(None)
+        self.number = number
+        self.client = client
+
+    def start(self):
+        """
+        Check the server, and emit what was found.
+        """
+        try:
+            status, details = self.client.check_status(), ''
+        except SyncError as error:
+            status, details = STATUS_OFFLINE, str(error)
+        except Exception as error:
+            self.log_exception('Checking the SongSync server failed')
+            status, details = STATUS_OFFLINE, str(error)
+        self.checked.emit(self.number, status, details)
+        self.quit.emit()
+
+
 class SongSyncTab(SettingsTab):
     """
     Lets the user set this computer's name, the sync server URL and the API token, and turn the checks when OpenLP
     starts and closes on or off, and shows whether the server is up and accepts the token.
     """
-    # Emitted from the check's thread: (check number, status, details).
-    status_checked = QtCore.pyqtSignal(int, str, str)
-
     def setup_ui(self):
+        """
+        Add the settings of the server with its status, and those of the automatic checks.
+        """
         self.setObjectName('SongSyncTab')
         super(SongSyncTab, self).setup_ui()
         self.server_group_box = QtWidgets.QGroupBox(self.left_column)
@@ -127,9 +158,11 @@ class SongSyncTab(SettingsTab):
         self.server_url_edit.textChanged.connect(self.update_unencrypted_warning)
         self.api_token_edit.textEdited.connect(self.check_timer.start)
         self.check_button.clicked.connect(self.check_server)
-        self.status_checked.connect(self.on_status_checked)
 
     def retranslate_ui(self):
+        """
+        Fill in the texts.
+        """
         self.server_group_box.setTitle(translate('SongSyncPlugin.SongSyncTab', 'Sync Server'))
         self.instance_name_label.setText(translate('SongSyncPlugin.SongSyncTab', 'This computer:'))
         self.instance_name_edit.setPlaceholderText(socket.gethostname())
@@ -154,6 +187,9 @@ class SongSyncTab(SettingsTab):
                                                         'server'))
 
     def load(self):
+        """
+        Show what is in the settings.
+        """
         self.instance_name_edit.setText(self.settings.value('songsync/instance name'))
         self.server_url_edit.setText(self.settings.value('songsync/server url'))
         self.api_token_edit.setText(self.settings.value('songsync/api token'))
@@ -167,6 +203,9 @@ class SongSyncTab(SettingsTab):
         self.unencrypted_warning.setVisible(is_unencrypted_internet_url(self.server_url_edit.text()))
 
     def tab_visible(self):
+        """
+        The page is shown: check the server.
+        """
         self.check_server()
 
     def check_server(self):
@@ -183,20 +222,29 @@ class SongSyncTab(SettingsTab):
         self.show_status(STATUS_CHECKING)
         from ..songsyncplugin import __version__
         client = SyncClient(server_url, self.api_token_edit.text(), __version__, timeout=CHECK_TIMEOUT)
-        threading.Thread(target=self._run_check, args=(self._check_number, client), daemon=True).start()
-
-    def _run_check(self, number, client):
-        try:
-            status, details = client.check_status(), ''
-        except SyncError as error:
-            status, details = STATUS_OFFLINE, str(error)
-        self.status_checked.emit(number, status, details)
+        worker = CheckWorker(self._check_number, client)
+        worker.checked.connect(self.on_status_checked)
+        # An older check can still be running, and OpenLP refuses a second thread with the same name
+        run_thread(worker, f'songsync-check-{self._check_number}')
 
     def on_status_checked(self, number, status, details):
+        """
+        Show the answer of a check, unless a newer one was started since.
+
+        :param number: The number of the check.
+        :param status: One of the statuses above.
+        :param details: What went wrong, if anything.
+        """
         if number == self._check_number:
             self.show_status(status, details)
 
     def show_status(self, status, details=''):
+        """
+        Show a status with its icon.
+
+        :param status: One of the statuses above.
+        :param details: What went wrong, for the tooltip.
+        """
         self.status = status
         name, color = STATUS_ICONS[status]
         self.status_icon.setPixmap(qta.icon(name, color=color).pixmap(STATUS_ICON_SIZE, STATUS_ICON_SIZE))
@@ -214,6 +262,9 @@ class SongSyncTab(SettingsTab):
         self.check_button.setEnabled(status != STATUS_CHECKING)
 
     def save(self):
+        """
+        Save what was entered.
+        """
         self.settings.setValue('songsync/instance name', self.instance_name_edit.text().strip())
         self.settings.setValue('songsync/server url', self.server_url_edit.text().strip())
         self.settings.setValue('songsync/api token', self.api_token_edit.text().strip())

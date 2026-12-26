@@ -47,6 +47,11 @@ class RestoreDialog(QtWidgets.QDialog):
     :class:`~.sync.SyncError` when it cannot.
     """
     def __init__(self, parent, songs, restore):
+        """
+        :param parent: The window it belongs to.
+        :param songs: The deleted songs, as the server gives them.
+        :param restore: Called with a song to restore it. It raises a ``SyncError`` when that fails.
+        """
         super().__init__(parent)
         self.songs = list(songs)
         self.restore = restore
@@ -96,6 +101,9 @@ class RestoreDialog(QtWidgets.QDialog):
         self.show_songs()
 
     def show_songs(self):
+        """
+        Fill the list with the songs that are still deleted.
+        """
         self.song_tree.clear()
         for song in self.songs:
             item = QtWidgets.QTreeWidgetItem([song.get('title') or '', song.get('pushed_by') or '',
@@ -109,13 +117,22 @@ class RestoreDialog(QtWidgets.QDialog):
         self.update_buttons()
 
     def selected_songs(self):
+        """
+        The songs that are selected in the list.
+        """
         uuids = {item.data(0, QtCore.Qt.UserRole) for item in self.song_tree.selectedItems()}
         return [song for song in self.songs if song['uuid'] in uuids]
 
     def update_buttons(self):
+        """
+        Only let the user restore when a song is selected.
+        """
         self.restore_button.setEnabled(bool(self.selected_songs()))
 
     def restore_selected(self):
+        """
+        Restore the selected songs. Those that fail stay in the list, and are told of together.
+        """
         errors = []
         for song in self.selected_songs():
             try:

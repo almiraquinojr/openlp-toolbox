@@ -31,7 +31,7 @@ in OpenLP's own format, so nothing needs converting.
 
 ## Songs
 
-Edit a song and use the *Verse list | Interactive* switch at the right of the tabs to change between OpenLP's verse list
+Edit a song and use the *Verse List | Interactive* switch at the right of the tabs to change between OpenLP's verse list
 and the interactive editor. The song editor opens in the mode used last. A new song starts with a `[Verse 1]` label and
 the cursor below it.
 
@@ -47,7 +47,7 @@ the cursor below it.
   only, never on the slides. The size is remembered.
 - **The slides** on the right follow the cursor: the slide it is in has a blue border, and is scrolled to. Click a slide
   to go to its text. Slides that are too long for the screen have a red border.
-- **All slides | Current slide**, under the slides, switches between all of them in a grid, and the slide you are at as
+- **All Slides | Current Slide**, under the slides, switches between all of them in a grid, and the slide you are at as
   large as possible with the others in a row under it. The choice is remembered. Backgrounds work the same in both.
 - **Capitals**: with *Apply UPPERCASE globally to all songs* on in *Settings > Songs*, the slides are in capitals and
   split as they are on the screen. The lyrics stay as you typed them.
@@ -60,7 +60,7 @@ list.
 
 ## Custom slides
 
-Edit custom slides and use the *Slide list | Interactive* switch next to the title. The mode used last is remembered apart
+Edit custom slides and use the *Slide List | Interactive* switch next to the title. The mode used last is remembered apart
 from the song editor's. The tools, the text size, the slides, their backgrounds and the Preview panel work as for songs,
 but there are no sections, and slides are split differently:
 

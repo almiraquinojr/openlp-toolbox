@@ -123,6 +123,21 @@ jobs:
           path: dist
           if-no-files-found: error
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Check the code with flake8, as OpenLP does
+        run: |
+          python -m pip install flake8
+          python -m flake8
+
   plugins:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -183,7 +198,7 @@ jobs:
 
   release:
     if: needs.prepare.outputs.release == 'true'
-    needs: [prepare, windows, macos-linux, plugins, wps-office]
+    needs: [prepare, lint, windows, macos-linux, plugins, wps-office]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

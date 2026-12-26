@@ -27,6 +27,7 @@ How the text is divided into slides differs. Subclasses of :class:`SlideTextEdit
 import logging
 import re
 from collections import namedtuple
+from functools import partial
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
@@ -160,6 +161,9 @@ class SlideTextEdit(SpellTextEdit):
     split_markers = (OPTIONAL_SPLIT,)
 
     def __init__(self, editor, *args, **kwargs):
+        """
+        :param editor: The :class:`SlideEditorWidget` it is part of.
+        """
         super().__init__(*args, **kwargs)
         self._editor = editor
         # Whether a line splits a slide depends on the lines around it, so redraw the rules on every change
@@ -247,6 +251,9 @@ class SlideTextEdit(SpellTextEdit):
         painter.end()
 
     def _paint_drop_target(self):
+        """
+        Mark the lines that a background would be dropped on.
+        """
         if not self._drop_blocks:
             return
         painter = QtGui.QPainter(self.viewport())
@@ -258,11 +265,19 @@ class SlideTextEdit(SpellTextEdit):
         painter.end()
 
     def _set_drop_blocks(self, blocks):
+        """
+        Set which lines are marked.
+
+        :param blocks: The numbers of the lines.
+        """
         if blocks != self._drop_blocks:
             self._drop_blocks = blocks
             self.viewport().update()
 
     def dragEnterEvent(self, event):
+        """
+        Take backgrounds, besides the text that can always be dropped.
+        """
         if has_background(event.mimeData()):
             event.setDropAction(QtCore.Qt.DropAction.CopyAction)
             event.accept()
@@ -270,6 +285,9 @@ class SlideTextEdit(SpellTextEdit):
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
+        """
+        Mark the lines that a background would be dropped on here.
+        """
         if not has_background(event.mimeData()):
             super().dragMoveEvent(event)
             return
@@ -282,10 +300,16 @@ class SlideTextEdit(SpellTextEdit):
             event.ignore()
 
     def dragLeaveEvent(self, event):
+        """
+        Take the mark away.
+        """
         self._set_drop_blocks(())
         super().dragLeaveEvent(event)
 
     def dropEvent(self, event):
+        """
+        Use a background for the lines it is dropped on.
+        """
         if not has_background(event.mimeData()):
             super().dropEvent(event)
             return
@@ -433,6 +457,9 @@ class SlideEditorWidget(QtWidgets.QWidget):
         raise NotImplementedError
 
     def __init__(self, parent=None):
+        """
+        :param parent: The form it is part of.
+        """
         super().__init__(parent)
         self._current_theme_data = None
         self._is_rendering = False
@@ -564,6 +591,11 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return menu
 
     def _fill_formatting_menu(self, menu):
+        """
+        List the user's formatting tags, with those of the selected text checked.
+
+        :param menu: The menu to fill.
+        """
         menu.clear()
         applied = applied_tags(self.text_edit)
         for tag in FormattingTags.get_html_tags():
@@ -626,13 +658,22 @@ class SlideEditorWidget(QtWidgets.QWidget):
             self._is_paging = False
         self._update_preview()
 
+    def _paginate(self, renderer, text):
+        """
+        Split a text into the slides that OpenLP makes of it.
+        """
+        return renderer.format_slide(self.as_shown(text), None)
+
     def _refresh_slides(self):
+        """
+        Make the slides again and show them, and tell which are too long.
+        """
         paginate = None
         renderer = Registry().get('renderer')
         if renderer and self._current_theme_data:
             try:
                 renderer.set_theme(self._current_theme_data)
-                paginate = lambda text: renderer.format_slide(self.as_shown(text), None)  # noqa: E731
+                paginate = partial(self._paginate, renderer)
             except Exception:
                 log.exception('Could not prepare the Renderer for paging the slides')
         try:
@@ -733,6 +774,11 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return self.build_slides()
 
     def _background_at(self, block_number):
+        """
+        The background that a line has, or None.
+
+        :param block_number: The number of the line.
+        """
         return self.text_edit.document().findBlockByNumber(block_number).blockFormat().property(BACKGROUND_PROPERTY) \
             or None
 
@@ -784,6 +830,12 @@ class SlideEditorWidget(QtWidgets.QWidget):
                 scope == SECTION and part.label == parts[index].label]
 
     def _apply_background(self, parts, background):
+        """
+        Give parts of the text a background, and show it.
+
+        :param parts: The parts.
+        :param background: The background, or None for the theme's.
+        """
         self._set_background_of(parts, [background] * len(parts))
         # At once: paging the slides again would take a moment, and their text is the same
         self._show_slides()
@@ -848,6 +900,12 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return tuple(number for part in self._parts_at_line(block_number) for number in part.blocks)
 
     def drop_on_line(self, block_number, background):
+        """
+        Use a background for the section or slide of a line.
+
+        :param block_number: The number of the line.
+        :param background: The background that was dropped.
+        """
         parts = self._parts_at_line(block_number)
         background = self._take_from_library(background) if parts else None
         if background:
@@ -855,6 +913,13 @@ class SlideEditorWidget(QtWidgets.QWidget):
             self.show_tray()
 
     def _on_background_dropped(self, row, scope, background):
+        """
+        A background was dropped on a slide.
+
+        :param row: The slide.
+        :param scope: Whether it is for this slide only, or also for those before or after it.
+        :param background: The background.
+        """
         self.set_slide_background(row, scope, background)
         # It may have been a file from another program
         self.show_tray()
@@ -873,14 +938,14 @@ class SlideEditorWidget(QtWidgets.QWidget):
         slide = self._slides[row]
         selected = self.background_tray.selected()
         if selected:
-            scopes = [(ONLY, translate('InteractiveEditorPlugin', 'This slide only')),
-                      (AFTER, translate('InteractiveEditorPlugin', 'This slide and those after')),
-                      (BEFORE, translate('InteractiveEditorPlugin', 'This slide and those before'))]
+            scopes = [(ONLY, translate('InteractiveEditorPlugin', 'This Slide Only')),
+                      (AFTER, translate('InteractiveEditorPlugin', 'This Slide and Those After')),
+                      (BEFORE, translate('InteractiveEditorPlugin', 'This Slide and Those Before'))]
             if self.has_sections:
                 scopes.append((SECTION, translate('InteractiveEditorPlugin', 'All of {section}').format(
                     section=self._section_name(slide.label))))
-            scopes.append((ALL, translate('InteractiveEditorPlugin', 'All slides')))
-            menu.addSection(translate('InteractiveEditorPlugin', 'Use "{background}" for').format(
+            scopes.append((ALL, translate('InteractiveEditorPlugin', 'All Slides')))
+            menu.addSection(translate('InteractiveEditorPlugin', 'Use "{background}" For').format(
                 background=background_name(selected).replace('&', '&&')))
             for scope, text in scopes:
                 menu.addAction(text, lambda scope=scope: self.set_slide_background(row, scope, selected))
@@ -904,12 +969,24 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return menu
 
     def _on_menu_requested(self, row, position):
+        """
+        Go to a slide, and open its menu.
+
+        :param row: The slide.
+        :param position: Where on the screen.
+        """
         self._on_slide_clicked(row)
         menu = self.create_background_menu(row)
         menu.exec(position)
         menu.deleteLater()
 
     def _choose_for_slide(self, row, choose):
+        """
+        Let the user choose a background, and use it for one slide.
+
+        :param row: The slide.
+        :param choose: Asks the user, and returns the background or None.
+        """
         background = choose()
         if background:
             self.set_slide_background(row, ONLY, background)
@@ -925,9 +1002,15 @@ class SlideEditorWidget(QtWidgets.QWidget):
 
     @staticmethod
     def _own_colors():
+        """
+        The colours that the user has added.
+        """
         return Registry().get('settings').value('interactive_editor/background colours') or []
 
     def _set_own_colors(self, colors):
+        """
+        Save the colours of the user, and show them in the tray.
+        """
         Registry().get('settings').setValue('interactive_editor/background colours', colors)
         self.show_tray()
 
@@ -953,6 +1036,11 @@ class SlideEditorWidget(QtWidgets.QWidget):
 
     @staticmethod
     def _show_unusable(paths):
+        """
+        Tell the user which files cannot be a background.
+
+        :param paths: The files, as text.
+        """
         critical_error_message_box(message=translate(
             'InteractiveEditorPlugin', 'This file could not be used:\n{path}').format(path=paths))
 
@@ -1000,6 +1088,11 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return background
 
     def _on_tray_double_clicked(self, item):
+        """
+        Use a background for all slides.
+
+        :param item: Its item in the tray.
+        """
         background = item.data(QtCore.Qt.ItemDataRole.UserRole)
         # (The item to add one has none)
         if self._slides and background:
@@ -1031,6 +1124,12 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return menu
 
     def _on_tray_menu(self, tray_list, position):
+        """
+        Open the menu of a background in the tray.
+
+        :param tray_list: The list it is in.
+        :param position: Where in that list.
+        """
         item = tray_list.itemAt(position)
         # (The item to add one has no background)
         if not item or not item.data(QtCore.Qt.ItemDataRole.UserRole):

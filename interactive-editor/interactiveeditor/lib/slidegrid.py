@@ -69,6 +69,9 @@ GridSlide = namedtuple('GridSlide', ['slide', 'background'])
 
 
 def _small_font():
+    """
+    The font for texts on and under the pictures.
+    """
     font = QtGui.QFont(QtWidgets.QApplication.font())
     font.setPixelSize(SMALL_TEXT_PIXELS)
     return font
@@ -77,6 +80,9 @@ def _small_font():
 # ---- Pictures of slides ----------------------------------------------------------------------------------------------
 
 def _theme_value(theme, name, default=None):
+    """
+    A value of a theme, or the default when there is no theme or it does not have the value.
+    """
     value = getattr(theme, name, default) if theme is not None else default
     return default if value is None else value
 
@@ -129,6 +135,13 @@ def paint_background(painter, background, size):
 
 
 def _paint_theme_background(painter, theme, size):
+    """
+    Draw the background of a theme on a slide.
+
+    :param painter: What to draw with.
+    :param theme: The theme, or None.
+    :param size: The size of the picture.
+    """
     rect = QtCore.QRect(QtCore.QPoint(0, 0), size)
     background_type = str(_theme_value(theme, 'background_type', 'solid')).lower()
     if background_type == 'solid':
@@ -192,7 +205,8 @@ def _baseline_correction(document):
     How much lower the text has to be drawn than Qt does. A display page puts half of the space between lines above a
     line and half below it, and Qt puts all of it above.
     """
-    document.size()   # This makes the lines
+    # This makes the lines
+    document.size()
     block = document.firstBlock()
     line = block.layout().lineAt(0)
     if not line.isValid():
@@ -226,6 +240,14 @@ def _draw_text(painter, document, color, offsets=((0, 0),), is_shadow=False):
 
 
 def _paint_text(painter, slide, theme, scale):
+    """
+    Draw the text of a slide where the theme has it.
+
+    :param painter: What to draw with.
+    :param slide: The slide.
+    :param theme: The theme, or None.
+    :param scale: How large the picture is, compared with the screen.
+    """
     x, y, width, height = (int(_theme_value(theme, 'font_main_' + name, default)) for name, default in
                            (('x', 10), ('y', 0), ('width', 1900), ('height', 972)))
     document = _slide_document(slide, theme, width)
@@ -380,6 +402,9 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
     BUTTON = QtCore.QSize(22, 20)
 
     def __init__(self, grid):
+        """
+        :param grid: The :class:`SlideGridList` it draws for.
+        """
         super().__init__(grid)
         self.grid = grid
         self.icon = editor_icon('background', color='#202020')
@@ -404,20 +429,40 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
         return self.grid.arrangement != STRIP
 
     def button_rect(self, rect):
+        """
+        Where the button for the backgrounds is.
+
+        :param rect: The cell of the slide.
+        """
         # At the bottom, where themes have the footer: at the top it would be on the text of many of them
         return QtCore.QRect(self.slide_rect(rect).bottomLeft() + QtCore.QPoint(4, -self.BUTTON.height() - 3),
                             self.BUTTON)
 
     def name_rect(self, rect, name):
+        """
+        Where the name of the background is, next to the button.
+
+        :param rect: The cell of the slide.
+        :param name: The name.
+        """
         button, slide = self.button_rect(rect), self.slide_rect(rect)
         width = min(self.grid.fontMetrics().horizontalAdvance(name) + 10,
                     slide.right() - button.right() - self.BUTTON.width() - 6)
         return QtCore.QRect(button.right() + 1, button.top(), width, button.height())
 
     def remove_rect(self, rect, name):
+        """
+        Where the cross is that takes the background away, next to its name.
+
+        :param rect: The cell of the slide.
+        :param name: The name.
+        """
         return QtCore.QRect(self.name_rect(rect, name).topRight() + QtCore.QPoint(1, 0), self.BUTTON)
 
     def paint(self, painter, option, index):
+        """
+        Draw a slide, with a border when it is the current one, and what can be done with it.
+        """
         grid, row, rect = self.grid, index.row(), option.rect
         slide = self.slide_rect(rect)
         background = grid.slides[row].background
@@ -436,6 +481,13 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
         painter.restore()
 
     def _paint_controls(self, painter, rect, background):
+        """
+        Draw the button, and the name of the background with its cross.
+
+        :param painter: What to draw with.
+        :param rect: The cell of the slide.
+        :param background: Its background, or None.
+        """
         button = self.button_rect(rect)
         painter.fillRect(button, QtGui.QColor(255, 255, 255, 230))
         self.icon.paint(painter, button.adjusted(3, 2, -3, -2))
@@ -450,6 +502,13 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
             painter.drawText(remove_rect, QtCore.Qt.AlignmentFlag.AlignCenter, '✕')
 
     def _paint_drop_areas(self, painter, slide, palette):
+        """
+        Draw the three parts of a slide that a background can be dropped on.
+
+        :param painter: What to draw with.
+        :param slide: Where the slide is.
+        :param palette: The colours of the window.
+        """
         highlight = palette.color(QtGui.QPalette.ColorRole.Highlight)
         side = round(slide.width() * SIDE_SHARE)
         left = QtCore.QRect(slide.left(), slide.top(), side, slide.height())
@@ -479,6 +538,11 @@ class SlideGridList(QtWidgets.QListWidget):
     slideClicked = QtCore.pyqtSignal(int)
 
     def __init__(self, parent, ratio, arrangement=GRID):
+        """
+        :param parent: The widget it is in.
+        :param ratio: The width of the screen divided by its height.
+        :param arrangement: Whether the slides are in a grid, in one row, or only one of them is there.
+        """
         super().__init__(parent)
         self.ratio = ratio
         self.arrangement = arrangement
@@ -525,6 +589,9 @@ class SlideGridList(QtWidgets.QListWidget):
                                 2 * self.frameWidth())
 
     def _cell_size(self):
+        """
+        The size of the cells, which depends on the arrangement and on how much room there is.
+        """
         margin = 2 * (SLIDE_BORDER + SLIDE_PADDING)
         if self.arrangement == SINGLE:
             # One less, or the list would take it to be too large to show in full
@@ -540,6 +607,9 @@ class SlideGridList(QtWidgets.QListWidget):
         return QtCore.QSize(cell, round((cell - margin) / self.ratio) + margin)
 
     def _update_cells(self):
+        """
+        Give the cells the size that fits now.
+        """
         size = self._cell_size()
         if size != self.gridSize():
             self.setGridSize(size)
@@ -548,6 +618,9 @@ class SlideGridList(QtWidgets.QListWidget):
             self.verticalScrollBar().setSingleStep(size.height() // 4)
 
     def resizeEvent(self, event):
+        """
+        Fit the slides in the new size, with the current one in sight.
+        """
         self._update_cells()
         super().resizeEvent(event)
         if self.currentItem():
@@ -593,6 +666,9 @@ class SlideGridList(QtWidgets.QListWidget):
         return self._thumbnails[key]
 
     def forget_thumbnails(self):
+        """
+        Draw all slides again, as when the theme has changed.
+        """
         self._thumbnails.clear()
         self.viewport().update()
 
@@ -603,6 +679,9 @@ class SlideGridList(QtWidgets.QListWidget):
         return self.indexAt(position).row()
 
     def mousePressEvent(self, event):
+        """
+        Tell what was clicked: the slide, its button or the cross of its background.
+        """
         row = self._row_at(event.pos())
         if event.button() == QtCore.Qt.MouseButton.LeftButton and row >= 0:
             rect, delegate = self.visualItemRect(self.item(row)), self.itemDelegate()
@@ -618,6 +697,9 @@ class SlideGridList(QtWidgets.QListWidget):
         event.accept()
 
     def wheelEvent(self, event):
+        """
+        Scroll a row of slides to the side.
+        """
         if self.arrangement != STRIP:
             super().wheelEvent(event)
             return
@@ -627,16 +709,28 @@ class SlideGridList(QtWidgets.QListWidget):
         event.accept()
 
     def mouseMoveEvent(self, event):
+        """
+        Do nothing.
+        """
         # A list would select the slides the mouse is dragged over
         event.accept()
 
     def mouseDoubleClickEvent(self, event):
+        """
+        The same as a click, for those who click fast.
+        """
         self.mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
+        """
+        Do nothing.
+        """
         event.accept()
 
     def keyPressEvent(self, event):
+        """
+        Go to the text of the current slide with Enter.
+        """
         if event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter) and self.currentRow() >= 0:
             self.slideClicked.emit(self.currentRow())
             event.accept()
@@ -644,6 +738,9 @@ class SlideGridList(QtWidgets.QListWidget):
             super().keyPressEvent(event)
 
     def contextMenuEvent(self, event):
+        """
+        Ask for the menu of a slide, with the mouse or the keyboard.
+        """
         is_mouse = event.reason() == QtGui.QContextMenuEvent.Reason.Mouse
         row = self._row_at(event.pos()) if is_mouse else self.currentRow()
         if row >= 0:
@@ -653,11 +750,22 @@ class SlideGridList(QtWidgets.QListWidget):
         event.accept()
 
     def _set_drop_target(self, target):
+        """
+        Set where a background would be dropped.
+
+        :param target: The slide and the scope, or None.
+        """
         if target != self.drop_target:
             self.drop_target = target
             self.viewport().update()
 
     def _drop_target_at(self, position):
+        """
+        What a background would be dropped on.
+
+        :param position: Where the mouse is.
+        :return: The slide and the scope, or None.
+        """
         row = self._row_at(position)
         if row < 0:
             return None
@@ -666,6 +774,9 @@ class SlideGridList(QtWidgets.QListWidget):
         return row, BEFORE if share < SIDE_SHARE else AFTER if share > 1 - SIDE_SHARE else ONLY
 
     def dragEnterEvent(self, event):
+        """
+        Only take backgrounds.
+        """
         if has_background(event.mimeData()):
             event.setDropAction(QtCore.Qt.DropAction.CopyAction)
             event.accept()
@@ -673,6 +784,9 @@ class SlideGridList(QtWidgets.QListWidget):
             event.ignore()
 
     def dragMoveEvent(self, event):
+        """
+        Show what a background would be dropped on, and scroll near the edges.
+        """
         # The list scrolls when something is held near its edge
         margin = 24
         if self.arrangement == STRIP:
@@ -692,9 +806,15 @@ class SlideGridList(QtWidgets.QListWidget):
             event.ignore()
 
     def dragLeaveEvent(self, event):
+        """
+        Nothing would be dropped any more.
+        """
         self._set_drop_target(None)
 
     def dropEvent(self, event):
+        """
+        Tell which background was dropped, and on what.
+        """
         target = self._drop_target_at(event.pos())
         self._set_drop_target(None)
         background = take_background(event.mimeData()) if target else None
@@ -715,6 +835,10 @@ class SlideGrid(QtWidgets.QWidget):
     viewChosen = QtCore.pyqtSignal(str)
 
     def __init__(self, parent=None, ratio=16 / 9):
+        """
+        :param parent: The widget it is in.
+        :param ratio: The width of the screen divided by its height.
+        """
         super().__init__(parent)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -748,8 +872,8 @@ class SlideGrid(QtWidgets.QWidget):
         switch_layout.setSpacing(0)
         self.view_buttons = {}
         view_group = QtWidgets.QButtonGroup(self.view_switch)
-        for view, text in ((ALL_SLIDES, translate('InteractiveEditorPlugin', 'All slides')),
-                           (CURRENT_SLIDE, translate('InteractiveEditorPlugin', 'Current slide'))):
+        for view, text in ((ALL_SLIDES, translate('InteractiveEditorPlugin', 'All Slides')),
+                           (CURRENT_SLIDE, translate('InteractiveEditorPlugin', 'Current Slide'))):
             button = self.view_buttons[view] = QtWidgets.QToolButton(self.view_switch)
             button.setText(text)
             button.setCheckable(True)
@@ -776,6 +900,9 @@ class SlideGrid(QtWidgets.QWidget):
             self.list.scrollToItem(self.list.currentItem())
 
     def _on_view_clicked(self, view):
+        """
+        Go to a view that the user chose, and tell so.
+        """
         if view != self.view:
             self.set_view(view)
             self.viewChosen.emit(self.view)
@@ -791,6 +918,9 @@ class SlideGrid(QtWidgets.QWidget):
                                      self.list.screen_height)
 
     def forget_thumbnails(self):
+        """
+        Draw all slides again, as when the theme has changed.
+        """
         self.list.forget_thumbnails()
         self.current_list.forget_thumbnails()
 
@@ -814,7 +944,7 @@ class SlideGrid(QtWidgets.QWidget):
             self.overflow_label.setText(translate('InteractiveEditorPlugin', 'Slides {numbers} overflow').format(
                 numbers=_slide_numbers_text(overflowing)))
         self.overflow_label.setToolTip(
-            translate('InteractiveEditorPlugin', 'Too long for one slide, will be split automatically'))
+            translate('InteractiveEditorPlugin', 'Too long for one slide, will be split automatically.'))
         self.select_slide(current if 0 <= current < len(slides) else 0)
 
     def select_slide(self, row):
@@ -841,6 +971,9 @@ class TrayDelegate(QtWidgets.QStyledItemDelegate):
     Makes the pictures in the tray when they come into view, as there can be hundreds.
     """
     def paint(self, painter, option, index):
+        """
+        Make the picture of a background when it is first seen.
+        """
         self.parent().make_picture(self.parent().item(index.row()))
         super().paint(painter, option, index)
 
@@ -915,6 +1048,12 @@ class TrayList(QtWidgets.QListWidget):
         self.empty_label.setVisible(not backgrounds)
 
     def _add_item(self, name, background):
+        """
+        Add an item, without its picture yet.
+
+        :param name: What it is called.
+        :param background: The background, or None for the item that adds one.
+        """
         # The size of the picture that it gets later
         placeholder = QtGui.QPixmap(TILE_SIZE)
         placeholder.fill(QtCore.Qt.GlobalColor.transparent)
@@ -950,6 +1089,14 @@ class TrayList(QtWidgets.QListWidget):
 
     @staticmethod
     def _paint_picture(painter, background, picture, size):
+        """
+        Draw the picture of a background.
+
+        :param painter: What to draw with.
+        :param background: The background.
+        :param picture: The file to show it with, or None to draw it as on a slide.
+        :param size: The size of the picture.
+        """
         pixmap = load_image(picture, size) if picture else None
         if pixmap:
             painter.drawPixmap(0, 0, pixmap)
@@ -990,10 +1137,16 @@ class TrayList(QtWidgets.QListWidget):
     # ---- Adding --------------------------------------------------------------------------------------------------
 
     def _on_item_clicked(self, item):
+        """
+        Tell when the first item is clicked, which adds a background.
+        """
         if self.can_add and self.row(item) == 0:
             self.addClicked.emit()
 
     def keyPressEvent(self, event):
+        """
+        Add a background with Enter or the space bar on the first item.
+        """
         if event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter, QtCore.Qt.Key.Key_Space) and \
                 self.can_add and self.currentRow() == 0:
             # Accepted, as Enter would also press the window's Save button
@@ -1005,9 +1158,17 @@ class TrayList(QtWidgets.QListWidget):
     # ---- Drag and drop -------------------------------------------------------------------------------------------
 
     def mimeTypes(self):
+        """
+        What is dragged from the list.
+        """
         return [BACKGROUND_MIME]
 
     def mimeData(self, items):
+        """
+        The background that is dragged.
+
+        :param items: The selected items.
+        """
         mime_data = QtCore.QMimeData()
         if items:
             # Slides get one: with more selected, the one the mouse is on
@@ -1016,13 +1177,22 @@ class TrayList(QtWidgets.QListWidget):
         return mime_data
 
     def supportedDropActions(self):
+        """
+        A background is copied, and stays in the list.
+        """
         return QtCore.Qt.DropAction.CopyAction
 
     @staticmethod
     def _files(event):
+        """
+        The images and videos that are dragged from another program.
+        """
         return [url.toLocalFile() for url in event.mimeData().urls() if is_media_file(url.toLocalFile())]
 
     def wheelEvent(self, event):
+        """
+        Scroll to the side.
+        """
         # A mouse wheel only goes up and down, and this list only to the side
         bar = self.horizontalScrollBar()
         delta = event.angleDelta()
@@ -1030,9 +1200,15 @@ class TrayList(QtWidgets.QListWidget):
         event.accept()
 
     def dragEnterEvent(self, event):
+        """
+        Only take images and videos.
+        """
         self.dragMoveEvent(event)
 
     def dragMoveEvent(self, event):
+        """
+        Only take images and videos.
+        """
         if self._files(event):
             event.setDropAction(QtCore.Qt.DropAction.CopyAction)
             event.accept()
@@ -1040,6 +1216,9 @@ class TrayList(QtWidgets.QListWidget):
             event.ignore()
 
     def dropEvent(self, event):
+        """
+        Tell which files were dropped.
+        """
         files = self._files(event)
         if files:
             event.setDropAction(QtCore.Qt.DropAction.CopyAction)
@@ -1055,6 +1234,11 @@ class BackgroundTray(QtWidgets.QWidget):
     libraries. It can be collapsed, leaving only the button that shows it again.
     """
     def __init__(self, parent=None):
+        """
+        It is collapsed at first.
+
+        :param parent: The widget it is in.
+        """
         super().__init__(parent)
         self.setObjectName('background_tray')
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed)
@@ -1116,6 +1300,14 @@ class BackgroundTray(QtWidgets.QWidget):
         button.setSizePolicy(QtWidgets.QSizePolicy.Policy.Maximum, QtWidgets.QSizePolicy.Policy.Fixed)
 
     def _add_page(self, text, name, empty_text='', **options):
+        """
+        Add a list with the button that shows it.
+
+        :param text: The text of the button.
+        :param name: What the list has, for screen readers.
+        :param empty_text: What it says when it is empty.
+        :param options: What else :class:`TrayList` has to know.
+        """
         page = TrayList(self, name, empty_text, **options)
         button = QtWidgets.QToolButton(self.page_switch)
         button.setText(text)
@@ -1134,26 +1326,45 @@ class BackgroundTray(QtWidgets.QWidget):
         return self.page_group.button(self.pages.indexOf(tray_list))
 
     def lists(self):
+        """
+        All lists.
+        """
         return [self.pages.widget(page) for page in range(self.pages.count())]
 
     @property
     def is_collapsed(self):
+        """
+        Whether only the button to show the backgrounds is there.
+        """
         return self.pages.isHidden()
 
     def set_collapsed(self, is_collapsed):
+        """
+        Show or hide the backgrounds.
+        """
         self.pages.setVisible(not is_collapsed)
         self.page_switch.setVisible(not is_collapsed)
         self.collapse_button.setArrowType(QtCore.Qt.ArrowType.RightArrow if is_collapsed else
                                           QtCore.Qt.ArrowType.DownArrow)
-        self.collapse_button.setToolTip(translate('InteractiveEditorPlugin', 'Show the backgrounds') if is_collapsed
-                                        else translate('InteractiveEditorPlugin', 'Hide the backgrounds'))
+        self.collapse_button.setToolTip(translate('InteractiveEditorPlugin', 'Show the backgrounds.') if is_collapsed
+                                        else translate('InteractiveEditorPlugin', 'Hide the backgrounds.'))
         self._fill_library()
 
     def _show_page(self, page):
+        """
+        Show a list.
+
+        :param page: Its number.
+        """
         self.page_group.button(page).setChecked(True)
         self.pages.setCurrentIndex(page)
 
     def _on_page_clicked(self, page):
+        """
+        Show the list that the user chose, and fill it when it is one of OpenLP's libraries.
+
+        :param page: Its number.
+        """
         self._show_page(page)
         self._fill_library()
 

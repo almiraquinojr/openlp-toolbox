@@ -59,10 +59,12 @@ FIRST_SUPPORTED_PATCH = 7
 Settings.extend_default_settings({
     # Active from the start: it replaces something that does not work
     'songselect/status': PluginStatus.Active,
-    'songselect/download folder': '',    # Empty: the user's Downloads folder
+    # Empty: the user's Downloads folder
+    'songselect/download folder': '',
     'songselect/search next song': True,
     'songselect/show lyrics': True,
-    'songselect/lyrics window': QtCore.QByteArray(),    # Its place and size
+    # Its place and size
+    'songselect/lyrics window': QtCore.QByteArray(),
 })
 
 
@@ -84,6 +86,9 @@ class SongSelectPlugin(Plugin):
     Imports songs from SongSelect through the normal browser.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin.
+        """
         super().__init__('songselect', version=__version__)
         # After the Songs plugin (-10), whose menu item this one stands in for
         self.weight = -5
@@ -99,10 +104,16 @@ class SongSelectPlugin(Plugin):
         State().update_pre_conditions('song_select', self.check_pre_conditions())
 
     def check_pre_conditions(self):
+        """
+        The plugin can run on a supported OpenLP.
+        """
         return is_supported(get_version()['version'])
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('SongSelectPlugin', '<strong>SongSelect in Your Browser</strong><br />Imports songs from '
                          'CCLI SongSelect. You sign in and download songs in your normal browser, and OpenLP picks '
                          'them up. It also helps to find the CCLI numbers your songs do not have yet.')
@@ -149,6 +160,9 @@ class SongSelectPlugin(Plugin):
         menu.addAction(self.numbers_action)
 
     def _use_browser(self, use_browser):
+        """
+        Show the plugin's actions in the place of OpenLP's own, or the other way around.
+        """
         self.songselect_action.setVisible(use_browser)
         self.numbers_action.setVisible(use_browser)
         original = self._original_action()
@@ -156,10 +170,16 @@ class SongSelectPlugin(Plugin):
             original.setVisible(not use_browser)
 
     def initialise(self):
+        """
+        Take the place of OpenLP's own SongSelect.
+        """
         super().initialise()
         self._use_browser(True)
 
     def finalise(self):
+        """
+        Give OpenLP's own SongSelect its place back.
+        """
         super().finalise()
         self._use_browser(False)
 

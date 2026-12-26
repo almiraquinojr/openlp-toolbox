@@ -58,7 +58,8 @@ EDITORS = (
 Settings.extend_default_settings({
     # Active from the start: installing it is choosing it, and the editors still open in their classic mode
     'interactive_editor/status': PluginStatus.Active,
-    'interactive_editor/interactive mode': False,          # Open the song editor in interactive mode
+    # Open the song editor in interactive mode
+    'interactive_editor/interactive mode': False,
     # The song editor's size in interactive mode. (Up to 0.3.x it was 'geometry'; renamed so that sizes from before the
     # slides were in a grid do not keep it small)
     'interactive_editor/window': QtCore.QByteArray(),
@@ -68,9 +69,12 @@ Settings.extend_default_settings({
     'interactive_editor/custom interactive mode': False,
     'interactive_editor/custom window': QtCore.QByteArray(),
     'interactive_editor/custom split': QtCore.QByteArray(),
-    'interactive_editor/text size': 150,                  # The text size in both editors, in percent of the form's
-    'interactive_editor/slide view': 'all',               # All slides in a grid ('all'), or the 'current' one large
-    'interactive_editor/background colours': [],          # The user's own colours for the background of slides
+    # The text size in both editors, in percent of the form's
+    'interactive_editor/text size': 150,
+    # All slides in a grid ('all'), or the 'current' one large
+    'interactive_editor/slide view': 'all',
+    # The user's own colours for the background of slides
+    'interactive_editor/background colours': [],
 })
 
 
@@ -135,6 +139,9 @@ class InteractiveEditorPlugin(Plugin):
     Adds the interactive mode to the editors of songs and custom slides.
     """
     def __init__(self):
+        """
+        Tell OpenLP about the plugin, and put its editors in the place of OpenLP's before those are made.
+        """
         super().__init__('interactive_editor', version=__version__)
         self.weight = -4
         self.is_installed = install_editors()
@@ -151,6 +158,9 @@ class InteractiveEditorPlugin(Plugin):
         State().update_pre_conditions('interactive_editor', self.check_pre_conditions())
 
     def check_pre_conditions(self):
+        """
+        The plugin can run when its editors are in place.
+        """
         return self.is_installed
 
     def finalise(self):
@@ -166,6 +176,9 @@ class InteractiveEditorPlugin(Plugin):
 
     @staticmethod
     def about():
+        """
+        What Settings > Manage Plugins says about the plugin.
+        """
         return translate('InteractiveEditorPlugin', '<strong>Interactive Editor</strong><br />Adds an interactive '
                          'mode to the editors of songs and custom slides: all text at once, next to the slides it '
                          'makes, which can each have a background of their own.')

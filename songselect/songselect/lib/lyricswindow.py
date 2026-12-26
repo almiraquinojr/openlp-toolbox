@@ -62,6 +62,11 @@ class LyricsWindow(QtWidgets.QWidget):
     closed = QtCore.pyqtSignal()
 
     def __init__(self, parent):
+        """
+        It stays on top of the browser without taking the keyboard from it.
+
+        :param parent: The window it belongs to.
+        """
         super().__init__(parent, QtCore.Qt.Tool | QtCore.Qt.WindowStaysOnTopHint |
                          QtCore.Qt.WindowDoesNotAcceptFocus | QtCore.Qt.WindowTitleHint |
                          QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.CustomizeWindowHint)
@@ -94,10 +99,11 @@ class LyricsWindow(QtWidgets.QWidget):
         copy_buttons.addStretch(1)
         self.copy_page_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Copy Page'), self)
         self.copy_page_button.setToolTip(translate(
-            'SongSelectPlugin', "Use the number, copyright and authors on the song's page that is open in the browser"))
+            'SongSelectPlugin', "Use the number, copyright and authors on the song's page that is open in the "
+            'browser.'))
         self.copy_link_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Copy Link'), self)
         self.copy_link_button.setToolTip(translate(
-            'SongSelectPlugin', "Use only the number of the song's page that is open in the browser"))
+            'SongSelectPlugin', "Use only the number of the song's page that is open in the browser."))
         for button in (self.copy_page_button, self.copy_link_button):
             button.setVisible(IS_SUPPORTED)
             copy_buttons.addWidget(button)
@@ -114,7 +120,7 @@ class LyricsWindow(QtWidgets.QWidget):
         self.keep_authors_button.hide()
         buttons.addWidget(self.keep_authors_button)
         self.title_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Title Only'), self)
-        self.title_button.setToolTip(translate('SongSelectPlugin', 'Search again without the authors'))
+        self.title_button.setToolTip(translate('SongSelectPlugin', 'Search again without the authors.'))
         buttons.addWidget(self.title_button)
         self.skip_button = QtWidgets.QPushButton(translate('SongSelectPlugin', 'Skip Song'), self)
         buttons.addWidget(self.skip_button)
@@ -193,10 +199,16 @@ class LyricsWindow(QtWidgets.QWidget):
         return self._is_placed
 
     def showEvent(self, event):
+        """
+        Keep it from being activated once it is there.
+        """
         super().showEvent(event)
         keep_inactive(int(self.winId()))
 
     def closeEvent(self, event):
+        """
+        Tell when the user closes it, and not when the plugin does.
+        """
         super().closeEvent(event)
         if event.spontaneous():
             self.closed.emit()

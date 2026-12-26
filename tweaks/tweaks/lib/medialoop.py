@@ -52,12 +52,21 @@ class MediaLoop(Tweak):
     is_on_by_default = True
 
     def title(self):
+        """
+        What it is called in the settings.
+        """
         return translate('TweaksPlugin', 'No black screen when media loops')
 
     def description(self):
+        """
+        When it helps, for the settings.
+        """
         return translate('TweaksPlugin', 'Videos of the Media plugin, with the loop button on.')
 
     def apply(self):
+        """
+        Prepare each live video before it plays, and follow its time.
+        """
         # The live video that was started here, and whether VLC repeats it
         self.media = None
         self.is_repeating = False
@@ -76,6 +85,9 @@ class MediaLoop(Tweak):
         self.media_controller.vlc_live_media_tick.connect(self.on_tick)
 
     def remove(self):
+        """
+        Leave playing to OpenLP again.
+        """
         self.media_controller.vlc_live_media_tick.disconnect(self.on_tick)
         self.timer.stop()
         # Uncovers the class's own method
@@ -111,11 +123,17 @@ class MediaLoop(Tweak):
         return left if left <= NEAR_END else None
 
     def on_tick(self):
+        """
+        Wait for the end of the video, when something has to happen there.
+        """
         left = self.time_left()
         if left is not None and not self.timer.isActive():
             self.timer.start(max(0, left - MARGIN))
 
     def on_near_end(self):
+        """
+        Stop a video that VLC would repeat, or go back to the start of one that it would not.
+        """
         # The user can have changed it, or gone to another time, since
         if self.time_left() is None:
             return
