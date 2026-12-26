@@ -1,4 +1,4 @@
-# Toolbox Updates – community plugin for OpenLP 3.1.x
+# Toolbox Updates – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Keeps the plugins from this repository up to date, itself included. The installers add it to any choice of plugins.
 
@@ -9,7 +9,8 @@ It was called *Plugin Updates* before. The installers remove that one. If you in
 
 ## Install
 
-See [the main README](../README.md#install). The plugin is active from the first start.
+See [the main README](../README.md#install). The plugin is active from the first start. The plugins need OpenLP
+**3.1.7 or a later 3.1.x**; on any other version no updates are offered.
 
 ## Use
 

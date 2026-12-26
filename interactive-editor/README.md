@@ -1,4 +1,4 @@
-# Interactive Editor – community plugin for OpenLP 3.1.x
+# Interactive Editor – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Adds an interactive mode to OpenLP's editors of songs and custom slides: all text on the left, and the slides it makes,
 with their theme, on the right. Each slide can have a [background of its own](#backgrounds-of-single-slides).
@@ -12,7 +12,7 @@ It installs next to an official OpenLP build: you copy a folder, nothing in Open
 | Folder               | What it is                                               |
 |----------------------|----------------------------------------------------------|
 | `interactiveeditor/` | The plugin. This folder is what gets copied into OpenLP. |
-| `tests/`             | Tests, run against an OpenLP 3.1.x checkout.             |
+| `tests/`             | Tests, run against an OpenLP 3.1.7 checkout.             |
 
 ## Requirements
 

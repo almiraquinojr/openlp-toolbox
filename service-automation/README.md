@@ -1,4 +1,4 @@
-# Service Automation – community plugin for OpenLP 3.1.x
+# Service Automation – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 Starts items of the service by itself, without anyone at the computer:
 

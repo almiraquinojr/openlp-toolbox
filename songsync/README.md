@@ -1,10 +1,10 @@
-# SongSync – community plugin for OpenLP 3.1.x
+# SongSync – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
 | Folder      | What it is                                                     |
 |-------------|----------------------------------------------------------------|
 | `songsync/` | The plugin. This folder is what gets copied into OpenLP.        |
 | `server/`   | A Docker server implementing the sync protocol, for local tests or the internet. |
-| `tests/`    | Tests, run against an OpenLP 3.1.x checkout.                   |
+| `tests/`    | Tests, run against an OpenLP 3.1.7 checkout.                   |
 
 Keeps OpenLP song libraries on several computers in step through a SongSync server. Songs travel as
 OpenLyrics XML.
@@ -12,7 +12,7 @@ It installs next to an official OpenLP build: you copy a folder, nothing in Open
 
 ## Requirements
 
-- OpenLP **3.1.0 or later** (tested against 3.1.7). Earlier versions have no community plugin loader.
+- OpenLP **3.1.7 or a later 3.1.x**. On any other version the plugin disables itself.
 - The Songs plugin enabled.
 - Uses only packages bundled with OpenLP (PyQt5, requests, SQLAlchemy, lxml, qtawesome) – nothing to
   `pip install`.
