@@ -50,6 +50,7 @@ from release_info import PLUGIN_FILES  # noqa: E402
 NEW_VERSION = '99.0.0'
 RELEASE = '2099.01.01'
 TIME_LIMIT = 40
+# HiDPI mode 1 is Legacy: with the default one, the text of the windows is far too big on some screens
 SETTINGS = """[core]
 application%20version=3.1.7
 has%20run%20wizard=true
@@ -57,6 +58,7 @@ show%20splash=false
 update%20check=false
 [advanced]
 enable%20exit%20confirmation=false
+hidpi%20mode=1
 [settings]
 version=3
 [songs]
