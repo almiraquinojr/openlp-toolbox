@@ -26,6 +26,20 @@ TITLES = {
     'themedesigner': 'Theme Designer',
     'toolboxupdates': 'Toolbox Updates',
 }
+# What Toolbox Updates says about a plugin that is not installed, as the installers do
+DESCRIPTIONS = {
+    'songselect': 'Import songs from CCLI SongSelect',
+    'interactiveeditor': 'Edit songs and custom slides next to how they look',
+    'songsync': 'Keep songs the same on several computers',
+    'wpsoffice': 'Show presentations with WPS Office',
+    'serviceautomation': 'Start items at a time or after another one, and a countdown',
+    'tweaks': 'Small corrections of OpenLP, to choose from',
+    'stagedesigner': 'Make stage views for the band, the speaker or a stream',
+    'themedesigner': 'Make themes on a canvas, as they will be on the screen',
+    'toolboxupdates': 'Offers updates of these plugins, and new ones',
+}
+# The plugins that are only offered on some systems, by the names of Python's sys.platform
+PLATFORMS = {'wpsoffice': ['win32']}
 # The files that plugins have
 SUFFIXES = '.py', '.html', '.css', '.js'
 # The OpenLP versions the plugins are for: from the first one, up to but not including the second
@@ -51,11 +65,14 @@ def build(release, out):
                     archive.write(path, path.relative_to(folder).as_posix())
         plugins[source.name] = {
             'title': TITLES[source.name],
+            'description': DESCRIPTIONS[source.name],
             'version': read_version((REPO / plugin_file).read_text(encoding='utf-8'), plugin_file),
             'sha256': hashlib.sha256(archive_file.read_bytes()).hexdigest(),
             'openlp_from': OPENLP_VERSIONS[0],
             'openlp_before': OPENLP_VERSIONS[1],
         }
+        if source.name in PLATFORMS:
+            plugins[source.name]['platforms'] = PLATFORMS[source.name]
     (out / 'plugins.json').write_text(json.dumps({'release': release, 'plugins': plugins}, indent=2) + '\n',
                                       encoding='utf-8')
 

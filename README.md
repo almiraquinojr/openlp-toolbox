@@ -13,7 +13,7 @@ build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP
 | [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a video loops, or between songs with the same background video; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
 | [Stage Designer](stage-designer/README.md) | Makes stage views on a canvas, for the band, the speaker or a stream in OBS, without code. Also sends a message or a timer to the stage, and has a code editor. |
 | [Theme Designer](theme-designer/README.md) | Makes and edits themes on a canvas that shows them as they will be on the screen. Adds areas of your own to them, such as the Bible reference, the authors, a logo or a clock. |
-| [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins when OpenLP starts. Comes with any of them. |
+| [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins, and new ones, when OpenLP starts. Comes with any of them. |
 
 ## Install
 
@@ -23,7 +23,8 @@ OpenLP **3.1.7 or a later 3.1.x** is needed, with the Songs plugin enabled (for 
 and tick the plugins you want. It needs no administrator rights. Windows may show *Windows protected your PC*, because the installer
 is not code-signed: choose *More info* > *Run anyway*.
 
-OpenLP then [offers updates](toolbox-updates/README.md) of the plugins by itself. Run the installer again to change your choice: the installed plugins are ticked, and
+OpenLP then [offers updates](toolbox-updates/README.md) of the plugins, and new plugins, by itself. To add a plugin later, choose
+*Tools > Check for Toolbox Updates...* in OpenLP. You can also run the installer again to change your choice: the installed plugins are ticked, and
 unticking one removes it. A plugin that is already newer than the one in the installer is kept. Songs and settings are always kept. If you used the separate SongSync or Interactive Song Editor
 installers before, this one takes over from them.
 
@@ -102,7 +103,7 @@ With OpenLP closed:
   looks at them as a screen on the network does.
 - `.venv\Scripts\python theme-designer\tests\openlp_session.py <OpenLP.exe>` makes themes in an installed OpenLP on Windows, and
   compares the canvas with what OpenLP shows.
-- `.venv\Scripts\python toolbox-updates\tests\openlp_session.py` delivers an update to OpenLP from a server on this computer.
+- `.venv\Scripts\python toolbox-updates\tests\openlp_session.py` delivers an update and a new plugin to OpenLP from a server on this computer.
   With the path of an installed `OpenLP.exe`, it uses that one.
 - `pwsh installer\installer-test.ps1` checks the Windows installer in a temporary folder.
 - `bash installer/install-test.sh` does so for the macOS and Linux installer. It needs one of those, or WSL.
@@ -124,6 +125,12 @@ plugin from the repository in OpenLP, copy it with `python installer/bundle.py s
 To share code with another plugin, give it the same `lib/common/__init__.py`, and add it to the `[Files]` of
 `installer/openlp-toolbox.iss` and to `installer/install-test.sh`. `common/tests` has what the tests share.
 
+### Adding a plugin
+
+Besides the installers, add it to `PLUGIN_FILES` in `installer/release_info.py`, and to `TITLES` and `DESCRIPTIONS` in
+`installer/build_updates.py`, with `PLATFORMS` if it is not for every system. Toolbox Updates then offers it to everyone
+with the next release.
+
 ### Releasing
 
 Changes are collected on the `develop` branch and released together:
@@ -139,7 +146,7 @@ Changes are collected on the `develop` branch and released together:
    ```
 
 When a version was raised, GitHub then tests the plugins, tests and builds the installers
-(`.github/workflows/installer.yml`) and publishes them, and Toolbox Updates offers the new versions. `main` only takes pull
+(`.github/workflows/installer.yml`) and publishes them, and Toolbox Updates offers the new versions and plugins. `main` only takes pull
 requests from `develop`, also for urgent corrections.
 
 The installers have no version, only the date they were built. It is also the release's tag: `2026.12.23`, and

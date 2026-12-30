@@ -19,7 +19,8 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-Delivers an update to a real OpenLP: from a server on this computer, through the plugin's window, to the next start.
+Delivers an update and a new plugin to a real OpenLP: from a server on this computer, through the plugin's window, to
+the next start.
 
     python toolbox-updates/tests/openlp_session.py [OpenLP.exe]
 
@@ -49,6 +50,7 @@ from release_info import PLUGIN_FILES  # noqa: E402
 NEW_VERSION = '99.0.0'
 RELEASE = '2099.01.01'
 TIME_LIMIT = 40
+# HiDPI mode 1 is Legacy: with the default one, the text of the windows is far too big on some screens
 SETTINGS = """[core]
 application%20version=3.1.7
 has%20run%20wizard=true
@@ -56,6 +58,7 @@ show%20splash=false
 update%20check=false
 [advanced]
 enable%20exit%20confirmation=false
+hidpi%20mode=1
 [settings]
 version=3
 [songs]
@@ -104,12 +107,18 @@ def drive():
         if state['step'] == 0:
             plugin = Registry().get('song_select_plugin')
             state['said']['running'] = plugin.version
+            state['said']['added'] = any(name.endswith('tweaksplugin') for name in sys.modules)
             state['said']['new code'] = any(name.endswith('songselect.lib.brand_new') for name in sys.modules)
             if os.environ['SESSION_RUN'] == '2':
                 Registry().get('toolbox_updates_plugin').check_action.trigger()
             state['step'] = 1
         elif state['step'] == 1 and dialog:
             state['said']['offered'] = row(dialog, 'SongSelect in Your Browser')
+            for index in range(dialog.more_list.topLevelItemCount()):
+                item = dialog.more_list.topLevelItem(index)
+                state['said'].setdefault('more', []).append(item.text(0))
+                if item.text(0).startswith('Tweaks '):
+                    item.setCheckState(0, QtCore.Qt.Checked)
             dialog.grab().save(str(sandbox / ('offer%s.png' % os.environ['SESSION_RUN'])))
             state['step'] = 2
             if dialog.update_button.isVisible():
@@ -209,8 +218,13 @@ def deliver(sandbox, command):
     said = run_openlp(command, env, sandbox, 1)
     check(said['running'] == old_version, f'OpenLP starts with the old version, {old_version}', said)
     check(said['offered'][1:] == [old_version, NEW_VERSION], 'the update is offered by itself', said)
+    check(any(title.startswith('Tweaks ') for title in said['more']) and not said['added'],
+          'a plugin that is not installed is offered', said)
     check(said['after'][2].startswith(NEW_VERSION + ', when'), 'it is downloaded, for when OpenLP closes', said)
     check(version_of(installed) == NEW_VERSION, 'after closing, the new version is installed', version_of(installed))
+    check((contrib / 'plugins' / 'tweaks' / 'tweaksplugin.py').is_file(), 'the ticked plugin is installed')
+    check(sorted(folder.name for folder in (contrib / 'plugins').iterdir() if folder.name != '__pycache__') ==
+          ['driver', 'songselect', 'toolboxupdates', 'tweaks'], 'the others are not')
     check(version_of(contrib / 'updates' / 'previous' / 'songselect') == old_version, 'the old version is kept')
     backups = list((sandbox / 'home' / 'openlp' / 'songsync-backups').glob('*/songs/songs.sqlite'))
     check(len(backups) == 1, 'the song database is backed up', backups)
@@ -220,7 +234,9 @@ def deliver(sandbox, command):
 
     said = run_openlp(command, env, sandbox, 2)
     check(said['running'] == NEW_VERSION and said['new code'], 'OpenLP starts with the new version', said)
-    check(said['offered'][1:] == [NEW_VERSION, 'Up to date'], 'nothing is offered any more', said)
+    check(said['added'], 'it has the new plugin', said)
+    check(said['offered'][1:] == [NEW_VERSION, 'Up to date'], 'no update is offered any more', said)
+    check(not any(title.startswith('Tweaks ') for title in said['more']), 'nor the new plugin', said)
 
 
 def main():
