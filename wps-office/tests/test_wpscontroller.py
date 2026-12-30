@@ -31,8 +31,10 @@ from openlp.plugins.presentations.lib.presentationcontroller import Presentation
 from wpsoffice.lib import wpscontroller
 from wpsoffice.lib.wpscontroller import COM_ERRORS, WpsController
 
-# As OpenLP's PowerPoint controller, which only works there
-pytestmark = pytest.mark.skipif(not wpscontroller.is_win(), reason='WPS is only controlled on Windows')
+pytestmark = pytest.mark.skipif(not (wpscontroller.is_win() or wpscontroller.is_linux()),
+                                reason='WPS is only controlled on Windows and Linux')
+only_windows = pytest.mark.skipif(not wpscontroller.is_win(), reason='Only Windows has this')
+only_linux = pytest.mark.skipif(not wpscontroller.is_linux(), reason='Only Linux has this')
 
 WPS_COMMAND = r'"C:\Users\me\AppData\Local\Kingsoft\WPS Office\12.1\office6\wps.exe" /prometheus /wpp /Automation'
 WPS_AS_POWERPOINT = r'C:\Users\me\AppData\Local\Kingsoft\WPSOFF~1\1210~1.303\office6\wpp.exe /Automation'
@@ -117,14 +119,25 @@ class FakeWps:
 
 @pytest.fixture
 def wps(monkeypatch):
-    """The WPS that Dispatch connects to."""
+    """The WPS that the controller connects to: through Dispatch on Windows, and a connection of its own on Linux."""
     wps = FakeWps()
     dispatch = MagicMock(side_effect=lambda name: wps)
+    wps.dispatch = dispatch
+    if wpscontroller.is_linux():
+        wps.connection = MagicMock()
+
+        def connect(folder):
+            wps.connection.application = dispatch(folder)
+            return wps.connection
+        monkeypatch.setattr(wpscontroller.wpsclient, 'Connection', connect)
+        monkeypatch.setattr(wpscontroller.wpsclient, 'find_wps', lambda: '/wps')
+        monkeypatch.setattr(wpscontroller.wpsclient, 'get_obstacle', lambda: None)
+        monkeypatch.setattr(wpscontroller, 'is_wayland_compositor', lambda: False)
+        return wps
     monkeypatch.setattr('openlp.plugins.presentations.lib.powerpointcontroller.Dispatch', dispatch)
     # OpenLP's own also looks for the show's window on the screen
     monkeypatch.setattr('openlp.plugins.presentations.lib.powerpointcontroller.PowerpointDocument.start_presentation',
                         lambda document: document.presentation.SlideShowSettings.Run())
-    wps.dispatch = dispatch
     return wps
 
 
@@ -161,6 +174,7 @@ def test_wps_is_not_mistaken_for_powerpoint(monkeypatch, command, installed):
     assert wpscontroller.is_powerpoint_installed() is installed
 
 
+@only_windows
 def test_unknown_program_is_not_installed():
     # GIVEN: A name that no program has
     # WHEN: Its program is looked up
@@ -377,6 +391,7 @@ def test_wps_is_quit_when_nobody_uses_it(controller, wps, deck):
     wps.Quit.assert_called_once_with()
 
 
+@only_windows
 def test_wps_window_without_files_is_not_quit(controller, wps, deck):
     # GIVEN: A window of WPS that the user has opened, without a file
     load(controller, deck)
@@ -417,3 +432,68 @@ def test_file_that_cannot_be_opened(controller, wps, deck):
     # WHEN: It is loaded
     # THEN: OpenLP is told that it failed
     assert controller.add_document(deck).load_presentation() is False
+
+
+@only_linux
+def test_show_is_placed_on_the_screen_of_openlp(controller, wps, deck):
+    # GIVEN: A presentation, and the screen that OpenLP uses
+    document = load(controller, deck)
+    area = wpscontroller.ScreenList().current.display_geometry
+
+    # WHEN: Its show starts
+    document.start_presentation()
+
+    # THEN: The show is put there, as WPS does not do that itself
+    wps.connection.place_show.assert_called_once_with('Deck.pptx', area.x(), area.y(), area.width(), area.height())
+
+
+@only_linux
+def test_show_stays_where_wps_puts_it_when_the_user_wants_that(controller, wps, deck, settings):
+    # GIVEN: The option to let the program choose the screen
+    settings.setValue('presentations/powerpoint control window', True)
+    document = load(controller, deck)
+
+    # WHEN: The show starts
+    document.start_presentation()
+
+    # THEN: It is only put above other windows
+    wps.connection.place_show.assert_called_once_with('Deck.pptx')
+
+
+@only_linux
+def test_slide_picture_is_used_on_wayland(controller, deck, monkeypatch):
+    # GIVEN: A show that is on the screen, on Wayland
+    monkeypatch.setattr(wpscontroller, 'is_wayland_compositor', lambda: True)
+    document = load(controller, deck)
+    (document.get_thumbnail_folder() / 'slide1.png').write_bytes(b'')
+    document.start_presentation()
+    document.shown_at -= 10
+
+    # WHEN: OpenLP asks what to show in the place of the screen
+    # THEN: It is the picture of the slide, as a picture of the screen would be black
+    assert document.get_picture_instead_of_screen().name == 'slide1.png'
+
+
+@only_linux
+def test_wps_that_is_not_ready_is_not_used(controller, monkeypatch):
+    # GIVEN: WPS, of which the license was not accepted
+    monkeypatch.setattr(wpscontroller.wpsclient, 'get_obstacle', lambda: 'its license was not accepted yet')
+
+    # WHEN: OpenLP looks whether it can be used
+    # THEN: It cannot, as it would not answer
+    assert controller.is_available() is False
+
+
+@only_linux
+def test_error_of_wps_is_shown_when_a_show_cannot_start(controller, deck, monkeypatch):
+    # GIVEN: A presentation that WPS cannot show
+    document = load(controller, deck)
+    document.presentation._run = MagicMock(side_effect=COM_ERRORS[-1]('failed'))
+    message = MagicMock()
+    monkeypatch.setattr('openlp.plugins.presentations.lib.powerpointcontroller.critical_error_message_box', message)
+
+    # WHEN: The show starts
+    document.start_presentation()
+
+    # THEN: The user is told
+    message.assert_called_once()

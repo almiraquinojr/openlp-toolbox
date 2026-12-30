@@ -33,7 +33,7 @@ import re
 import qtawesome as qta
 
 from openlp.core.common.i18n import translate
-from openlp.core.common.platform import is_win
+from openlp.core.common.platform import is_linux, is_win
 from openlp.core.common.registry import Registry
 from openlp.core.common.settings import Settings
 from openlp.core.lib.plugin import Plugin, PluginStatus, StringContent
@@ -44,7 +44,7 @@ from openlp.core.version import get_version
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 # The 3.1.x releases this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
@@ -105,9 +105,9 @@ class WpsOfficePlugin(Plugin):
 
     def check_pre_conditions(self):
         """
-        The plugin can run on Windows, on a supported OpenLP.
+        The plugin can run on Windows and Linux, on a supported OpenLP.
         """
-        return is_win() and is_supported(get_version()['version'])
+        return (is_win() or is_linux()) and is_supported(get_version()['version'])
 
     @staticmethod
     def about():
