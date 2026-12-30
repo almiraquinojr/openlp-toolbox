@@ -34,11 +34,15 @@ from PyQt5 import QtCore, QtWidgets
 from serviceautomation import serviceautomationplugin
 from serviceautomation.serviceautomationplugin import ServiceAutomationPlugin, is_supported
 from serviceautomation.lib import countdown as countdowns
+from serviceautomation.lib import runner as runners
+from serviceautomation.lib.actions import START, ItemAction, Kind, get_actions, load_actions, set_actions
 from serviceautomation.lib.automationdialog import AutomationDialog
 from serviceautomation.lib.countdown import Countdown, format_seconds, get_countdown, replace_time
 from serviceautomation.lib.countdowndialog import CountdownDialog
 from serviceautomation.lib.ending import Action, Ending, ensure_ending, get_ending, get_start, set_start
 from serviceautomation.lib.clock import next_moment, show_time
+from serviceautomation.lib.obs import ObsClient, ObsError, ObsState
+from serviceautomation.lib.obsdialog import ObsDialog
 from openlp.core.common.actions import ActionList
 from openlp.core.lib import ItemCapabilities
 from openlp.core.lib.plugin import PluginStatus
@@ -183,6 +187,23 @@ def choose(item, action, target=None, seconds=0):
     ending = ensure_ending(item)
     ending.action, ending.seconds = action, seconds
     ending.target = ensure_ending(target).id if target else None
+
+
+def open_dialog(openlp, qtbot, position, default_seconds=5, items=None):
+    dialog = AutomationDialog(None, items or openlp.items, position, default_seconds, openlp.plugin.action_runner)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def choose_end(dialog, action, target=None):
+    dialog.end_combo_box.setCurrentIndex(dialog.end_combo_box.findData(action))
+    if target:
+        dialog.item_combo_box.setCurrentIndex([
+            dialog.item_combo_box.itemData(index) for index in range(dialog.item_combo_box.count())].index(target))
+
+
+def offered_ends(dialog):
+    return {dialog.end_combo_box.itemData(index) for index in range(dialog.end_combo_box.count())}
 
 
 def play_to_end(openlp):
@@ -525,17 +546,15 @@ def test_edited_live_item_with_a_theme(openlp):
 def test_dialog(openlp, qtbot):
     # GIVEN: The window for a video without a choice
     video, slides, welcome, talk = openlp.items
-    dialog = AutomationDialog(None, openlp.items, 0, 5)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 0, 5)
 
     # THEN: It does nothing yet, and only offers what a video can do
-    assert dialog.buttons[Action.Nothing].isChecked() and not dialog.seconds_spin_box.isEnabled()
-    assert set(dialog.buttons) == {Action.Nothing, Action.Next, Action.Item, Action.Again}
+    assert dialog.end_combo_box.currentData() == Action.Nothing and dialog.seconds_spin_box.isHidden()
+    assert offered_ends(dialog) == {Action.Nothing, Action.Next, Action.Item, Action.Again}
 
     # WHEN: An item to go to is chosen, with a wait
-    dialog.item_combo_box.setCurrentIndex(1)
-    dialog.item_combo_box.activated.emit(1)
-    assert dialog.buttons[Action.Item].isChecked() and dialog.seconds_spin_box.isEnabled()
+    choose_end(dialog, Action.Item, welcome)
+    assert not dialog.item_combo_box.isHidden() and not dialog.seconds_spin_box.isHidden()
     dialog.seconds_spin_box.setValue(3)
     dialog.accept()
 
@@ -544,42 +563,38 @@ def test_dialog(openlp, qtbot):
     assert (ending.action, ending.target, ending.seconds) == (Action.Item, get_ending(welcome).id, 3)
 
     # WHEN: The window is opened again
-    again = AutomationDialog(None, openlp.items, 0, 5)
-    qtbot.addWidget(again)
+    again = open_dialog(openlp, qtbot, 0, 5)
 
     # THEN: It shows the same choice
     assert again.item_combo_box.currentData() is welcome
-    assert again.buttons[Action.Item].isChecked() and again.seconds_spin_box.value() == 3
+    assert again.end_combo_box.currentData() == Action.Item and again.seconds_spin_box.value() == 3
 
 
 def test_dialog_for_slides(openlp, qtbot):
     # GIVEN: An item with slides
     # WHEN: Its window opens
-    dialog = AutomationDialog(None, openlp.items, 1, 8)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 1, 8)
 
     # THEN: It only offers what slides can do, after 8 seconds and at least 1
-    assert set(dialog.buttons) == {Action.Nothing, Action.Next, Action.Item, Action.Blank, Action.Theme}
+    assert offered_ends(dialog) == {Action.Nothing, Action.Next, Action.Item, Action.Blank, Action.Theme}
     assert dialog.seconds_spin_box.value() == 8 and dialog.seconds_spin_box.minimum() == 1
 
 
 def test_dialog_keeps_both_choices(openlp, qtbot):
     # GIVEN: The window for a video
     video = openlp.items[0]
-    dialog = AutomationDialog(None, openlp.items, 0, 5)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 0, 5)
 
     # WHEN: A time to start and an action for the end are chosen
     dialog.check_box.setChecked(True)
     dialog.time_edit.setTime(QtCore.QTime(9, 55))
-    dialog.buttons[Action.Next].setChecked(True)
+    choose_end(dialog, Action.Next)
     dialog.accept()
 
     # THEN: The video has both, and the window shows them the next time
     assert get_start(video) == '09:55' and get_ending(video).action == Action.Next
-    again = AutomationDialog(None, openlp.items, 0, 5)
-    qtbot.addWidget(again)
-    assert again.check_box.isChecked() and again.buttons[Action.Next].isChecked()
+    again = open_dialog(openlp, qtbot, 0, 5)
+    assert again.check_box.isChecked() and again.end_combo_box.currentData() == Action.Next
 
     # WHEN: The time is taken away
     again.check_box.setChecked(False)
@@ -595,8 +610,7 @@ def test_dialog_when_the_item_to_go_to_was_removed(openlp, qtbot):
     setattr(video, 'auto_advance', Ending(action=Action.Item, target='gone'))
 
     # WHEN: Its window opens
-    dialog = AutomationDialog(None, openlp.items, 0, 5)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 0, 5)
 
     # THEN: No item is chosen
     assert dialog.item_combo_box.currentData() is None
@@ -623,7 +637,7 @@ def test_menu(openlp, monkeypatch):
 
     # WHEN: The user chooses to go to the next item
     def answer(dialog):
-        dialog.buttons[Action.Next].setChecked(True)
+        choose_end(dialog, Action.Next)
         dialog.accept()
         return True
     monkeypatch.setattr(AutomationDialog, 'exec', answer)
@@ -837,7 +851,7 @@ def test_cancelling(openlp):
     clock.at('09:54:30')
 
     # WHEN: The user chooses not to start it
-    clock.scheduler.notice.cancel_button.click()
+    clock.scheduler.notice.button.click()
 
     # THEN: The notice is gone and stays away, and the item does not start
     assert not clock.is_announcing()
@@ -971,13 +985,12 @@ def test_next_moment():
 def test_start_dialog(openlp, qtbot, monkeypatch):
     # GIVEN: The window for a presentation
     manager, item = openlp.manager, openlp.items[3]
-    dialog = AutomationDialog(None, openlp.items, 3, 5)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 3, 5)
 
     # THEN: It offers a time, but no action for the end, which OpenLP is not told of
     assert dialog.time_edit.time().minute() % 5 == 0 and not dialog.time_edit.isEnabled()
     # OpenLP is not told when a presentation ends
-    assert not dialog.buttons
+    assert dialog.end_combo_box.isHidden() and not dialog.no_end_label.isHidden()
 
     # WHEN: The window is closed without a choice
     dialog.accept()
@@ -1352,8 +1365,8 @@ def test_dialog_for_the_end_of_a_countdown(openlp, qtbot):
     item = countdowns.make_item(Countdown('', 300))
 
     # WHEN: The window for its automation opens
-    dialog = AutomationDialog(None, [item, *openlp.items], 0, 5)
-    qtbot.addWidget(dialog)
+    dialog = open_dialog(openlp, qtbot, 0, 5, [item, *openlp.items])
+    choose_end(dialog, Action.Next)
 
     # THEN: It goes on at zero, without a wait
     assert dialog.seconds_spin_box.minimum() == dialog.seconds_spin_box.value() == 0
@@ -1382,22 +1395,22 @@ def test_useless_countdown_in_a_service_file(data):
     assert Countdown.from_dict(data) is None
 
 
-def test_switching_off_removes_the_button(openlp):
-    # GIVEN: The plugin, switched on, with its button above the service
+def test_switching_off_removes_the_buttons(openlp):
+    # GIVEN: The plugin, switched on, with its buttons above the service
     toolbar = openlp.manager.toolbar
-    assert 'addCountdown' in toolbar.actions
+    assert {'addCountdown', 'openAutomation'} <= set(toolbar.actions)
 
     # WHEN: It is switched off
     openlp.plugin.toggle_status(PluginStatus.Inactive)
 
-    # THEN: The button is gone
-    assert 'addCountdown' not in toolbar.actions and openlp.plugin.countdown_runner is None
+    # THEN: The buttons are gone
+    assert not {'addCountdown', 'openAutomation'} & set(toolbar.actions) and openlp.plugin.countdown_runner is None
 
     # WHEN: It is switched on again
     openlp.plugin.toggle_status(PluginStatus.Active)
 
-    # THEN: The button is back
-    assert 'addCountdown' in toolbar.actions
+    # THEN: The buttons are back
+    assert {'addCountdown', 'openAutomation'} <= set(toolbar.actions)
 
 
 @pytest.mark.parametrize('has_video', [True, False])
@@ -1550,3 +1563,414 @@ def test_switching_off_uncovers_the_live_controller(openlp):
 
     # THEN: The live controller is OpenLP's own again
     assert 'add_service_manager_item' not in vars(openlp.live)
+
+
+class Obs(ObsClient):
+    """OBS, without the connection. It answers when a test says so."""
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+
+    def is_connected(self, scenes=('Camera', 'Slides')):
+        self.state, self.scenes, self.current_scene = ObsState.Connected, list(scenes), scenes[0]
+        self.changed.emit()
+
+    def send(self, request, data=None):
+        self.sent.append((request, *(data or {}).values()))
+        return len(self.sent)
+
+    def answer(self, error=None):
+        """To the last request"""
+        self.answered.emit(len(self.sent), error)
+
+
+@pytest.fixture
+def obs(openlp):
+    """An OBS that is connected."""
+    runner = openlp.plugin.action_runner
+    runner.obs = Obs()
+    runner.obs.answered.connect(runner.on_answered)
+    runner.obs.is_connected()
+    return runner.obs
+
+
+def notice_text(openlp):
+    notice = openlp.plugin.action_runner.notice
+    return None if notice.isHidden() else notice.label.text()
+
+
+def camera(name='Camera'):
+    return ItemAction(Kind.Scene, name)
+
+
+def test_actions_of_an_item_that_goes_live(openlp, obs):
+    # GIVEN: An item that switches the scene, starts the recording and shows an alert
+    alerts = []
+    openlp.registry.register_function('alerts_text', alerts.append)
+    set_actions(openlp.items[2], [camera(), ItemAction(Kind.Recording, START), ItemAction(Kind.Alert, 'Hello')])
+
+    # WHEN: Another item goes live
+    openlp.manager.set_item(1)
+
+    # THEN: Nothing is done
+    assert not obs.sent and not alerts
+
+    # WHEN: The item goes live
+    openlp.manager.set_item(2)
+
+    # THEN: All of it is done, in that order
+    assert obs.sent == [('SetCurrentProgramScene', 'Camera'), ('StartRecord',)] and alerts == [['Hello']]
+
+
+def test_actions_only_when_the_item_goes_live(openlp, obs):
+    # GIVEN: An item with slides that is live, and switched the scene
+    set_actions(openlp.items[1], [camera()])
+    openlp.manager.set_item(1)
+    assert len(obs.sent) == 1
+
+    # WHEN: Another slide is chosen, the screen is blanked, or the item is edited
+    openlp.live.add_service_manager_item(openlp.live.service_item, 2)
+    openlp.live.set_hide_mode(HideMode.Blank)
+    openlp.live.replace_service_manager_item(openlp.items[1])
+
+    # THEN: The scene is not switched again
+    assert len(obs.sent) == 1
+
+
+def test_actions_when_the_plugin_goes_to_an_item(openlp, obs):
+    # GIVEN: A video that goes to an item that switches the scene
+    choose(openlp.items[0], Action.Item, openlp.items[2])
+    set_actions(openlp.items[2], [camera()])
+
+    # WHEN: It ends
+    play_to_end(openlp)
+    pass_time(openlp)
+
+    # THEN: The scene is switched
+    assert obs.sent == [('SetCurrentProgramScene', 'Camera')]
+
+
+@pytest.mark.parametrize('error, text', [
+    (ObsError.NoAnswer, 'OBS did not answer'), (ObsError.NoScene, 'OBS has no scene "Camera"'),
+    (ObsError.Refused, 'OBS could not do it')])
+def test_notice_when_obs_does_not_do_it(openlp, obs, error, text):
+    # GIVEN: An item that switches the scene
+    set_actions(openlp.items[2], [camera()])
+    openlp.manager.set_item(2)
+    assert notice_text(openlp) is None
+
+    # WHEN: OBS does not do that
+    obs.answer(error)
+
+    # THEN: A notice says why
+    assert notice_text(openlp) == text
+
+    # WHEN: The user tries it again, and it works
+    openlp.plugin.action_runner.notice.button.click()
+    assert obs.sent[1:] == [('SetCurrentProgramScene', 'Camera')] and notice_text(openlp) is None
+    obs.answer()
+
+    # THEN: There is no notice anymore
+    assert notice_text(openlp) is None
+
+
+def test_closing_the_notice(openlp, obs):
+    # GIVEN: A notice
+    openlp.plugin.action_runner.run([camera()])
+    obs.answer(ObsError.NoAnswer)
+
+    # WHEN: The user closes it
+    openlp.plugin.action_runner.notice.close_button.click()
+
+    # THEN: It is gone, and nothing is done
+    assert notice_text(openlp) is None and len(obs.sent) == 1
+
+
+def test_newer_scene_replaces_one_that_failed(openlp, obs):
+    # GIVEN: A scene that could not be switched to, and a recording that did not start
+    runner = openlp.plugin.action_runner
+    runner.run([ItemAction(Kind.Recording, START)])
+    obs.answer(ObsError.Refused)
+    runner.run([camera()])
+    obs.answer(ObsError.NoAnswer)
+    assert notice_text(openlp) == 'OBS could not do it\nOBS did not answer'
+
+    # WHEN: The next item switches to another scene
+    runner.item_is_live([camera('Slides')])
+    obs.answer()
+
+    # THEN: The notice is only about the recording, and only that is tried again
+    assert notice_text(openlp) == 'OBS could not do it'
+    runner.try_again()
+    assert obs.sent[-1] == ('StartRecord',)
+
+
+def test_late_answer_about_an_older_scene(openlp, obs):
+    # GIVEN: Two scenes that were asked for right after each other
+    runner = openlp.plugin.action_runner
+    runner.run([camera(), camera('Slides')])
+
+    # WHEN: Only the first did not work
+    obs.answered.emit(1, ObsError.NoAnswer)
+    obs.answered.emit(2, None)
+
+    # THEN: That does not matter anymore
+    assert notice_text(openlp) is None
+
+
+def test_actions_without_obs(openlp):
+    # GIVEN: A computer on which OBS was not set up
+    set_actions(openlp.items[2], [camera()])
+
+    # WHEN: An item goes live that switches the scene
+    openlp.manager.set_item(2)
+
+    # THEN: There is no notice, as the service may only be prepared here
+    assert notice_text(openlp) is None and not openlp.plugin.action_runner.pending
+
+
+@pytest.mark.parametrize('address, is_ok, is_asked, text', [
+    ('http://lights/dim', True, True, None), ('https://lights/dim', False, True, 'The web address did not work'),
+    ('file:///C:/secret', True, False, 'The web address did not work')])
+def test_web_address(openlp, qtbot, monkeypatch, address, is_ok, is_asked, text):
+    # GIVEN: An action for a web address
+    asked = []
+
+    def get(url, **arguments):
+        asked.append(url)
+        answer = MagicMock(ok=is_ok)
+        answer.__enter__.return_value = answer
+        return answer
+    monkeypatch.setattr(runners.requests, 'get', get)
+    runner = openlp.plugin.action_runner
+
+    # WHEN: It is done
+    with qtbot.waitSignal(runner._called, timeout=2000):
+        runner.run([ItemAction(Kind.Web, address)])
+    qtbot.waitUntil(lambda: not runner.pending, timeout=1000)
+
+    # THEN: The address is asked for if it is a web address, and a notice says when it did not work
+    assert asked == ([address] if is_asked else []) and notice_text(openlp) == text
+
+
+def test_actions_in_a_service_file(openlp):
+    # GIVEN: An item with actions
+    actions = [camera(), ItemAction(Kind.Alert, 'Hello')]
+    set_actions(openlp.items[1], actions)
+
+    # WHEN: It is saved in a service file, and loaded again
+    data = json.loads(json.dumps(openlp.items[1].get_service_repr(True)))
+    loaded = ServiceItem()
+    loaded.set_from_service({'serviceitem': data}, version=3)
+
+    # THEN: It has the same actions, and an item without them has nothing about it in the file
+    assert get_actions(loaded) == actions
+    assert 'auto_actions' not in openlp.items[2].get_service_repr(True)['header']
+
+    # WHEN: It is edited, so that another item takes its place
+    edited = make_item('Edited')
+    edited.merge(loaded)
+
+    # THEN: That has the actions too
+    assert get_actions(edited) == actions
+
+
+def test_wrong_actions_in_a_service_file():
+    # GIVEN: Data in a service file, of which only the last entry is right
+    data = [None, 'x', {}, {'kind': 'later'}, {'kind': Kind.Alert}, {'kind': Kind.Alert, 'value': 5},
+            {'kind': Kind.Alert, 'value': ''}, {'kind': Kind.Recording, 'value': 'x'},
+            {'kind': Kind.Scene, 'value': 'Camera'}]
+
+    # WHEN: It is read
+    # THEN: Only that is used
+    assert load_actions(data) == [camera()]
+    assert load_actions('x') == load_actions(None) == []
+
+
+def test_actions_in_the_dialog(openlp, obs, qtbot):
+    # GIVEN: The window for an item without actions
+    item = openlp.items[2]
+    dialog = open_dialog(openlp, qtbot, 2)
+    assert not dialog.no_actions_label.isHidden() and dialog.test_button.isHidden()
+
+    # WHEN: A scene is added
+    dialog.add_menu_actions[Kind.Scene].trigger()
+
+    # THEN: It is the one that OBS shows, and the others are offered
+    editor = dialog.rows[0].editor
+    assert editor.currentText() == 'Camera' and editor.findText('Slides') == 1
+    assert dialog.no_actions_label.isHidden() and dialog.actions_step.is_used
+
+    # WHEN: Another one is chosen, an alert is added, and one that stays empty
+    editor.setCurrentIndex(1)
+    dialog.add_menu_actions[Kind.Alert].trigger()
+    dialog.rows[1].editor.setText('Hello')
+    dialog.add_menu_actions[Kind.Alert].trigger()
+
+    # THEN: The item only changes with OK, and does not get the empty one
+    assert not get_actions(item)
+    dialog.accept()
+    assert get_actions(item) == [camera('Slides'), ItemAction(Kind.Alert, 'Hello')]
+
+    # WHEN: The window opens again, and the scene is removed
+    again = open_dialog(openlp, qtbot, 2)
+    again.rows[0].remove_button.click()
+    again.accept()
+
+    # THEN: Only the alert is left
+    assert get_actions(item) == [ItemAction(Kind.Alert, 'Hello')]
+
+
+def test_dialog_changes_several_items(openlp, obs, qtbot):
+    # GIVEN: The window, in which something is chosen for one item
+    dialog = open_dialog(openlp, qtbot, 0)
+    choose_end(dialog, Action.Next)
+
+    # WHEN: Another item is selected in it, and gets an action
+    dialog.item_list.setCurrentRow(3)
+    dialog.add_menu_actions[Kind.Recording].trigger()
+
+    # THEN: The list shows what is chosen for each
+    summaries = [dialog.item_list.item(row).toolTip() for row in range(4)]
+    assert summaries == ['\u2192 next', 'Nothing by itself', 'Nothing by itself', '1 action']
+
+    # WHEN: The first one is selected again
+    dialog.item_list.setCurrentRow(0)
+
+    # THEN: It still has its choice
+    assert dialog.end_combo_box.currentData() == Action.Next and not dialog.rows
+    assert dialog.has_changed()
+
+    # WHEN: The user chooses OK
+    dialog.accept()
+
+    # THEN: Both items have what was chosen, and the others are left alone
+    assert get_ending(openlp.items[0]).action == Action.Next
+    assert get_actions(openlp.items[3]) == [ItemAction(Kind.Recording, START)]
+    assert get_ending(openlp.items[1]) is None
+
+
+def test_looking_at_items_changes_nothing(openlp, qtbot):
+    # GIVEN: Items with choices
+    choose(openlp.items[0], Action.Item, openlp.items[2], seconds=4)
+    choose(openlp.items[1], Action.Theme, seconds=9)
+    set_start(openlp.items[3], '09:55')
+    dialog = open_dialog(openlp, qtbot, 0)
+
+    # WHEN: Each is selected in the window
+    for row in (3, 1, 2, 0, 1):
+        dialog.item_list.setCurrentRow(row)
+
+    # THEN: Nothing has changed
+    assert not dialog.has_changed()
+
+
+def test_unknown_scene_in_the_dialog(openlp, obs, qtbot):
+    # GIVEN: An item with a scene that was renamed in OBS
+    set_actions(openlp.items[2], [camera('Old')])
+
+    # WHEN: Its window opens
+    dialog = open_dialog(openlp, qtbot, 2)
+
+    # THEN: It keeps the name, and warns about it
+    assert dialog.rows[0].editor.currentText() == 'Old' and not dialog.scene_label.isHidden()
+    assert '"Old"' in dialog.scene_label.text()
+
+    # WHEN: OBS has that scene again
+    obs.is_connected(('Old', 'Slides'))
+
+    # THEN: The warning is gone, and the choice is the same
+    assert dialog.scene_label.isHidden() and not dialog.has_changed()
+
+
+def test_trying_the_actions_from_the_dialog(openlp, obs, qtbot):
+    # GIVEN: The window, with a scene that is not saved yet
+    dialog = open_dialog(openlp, qtbot, 2)
+    dialog.add_menu_actions[Kind.Scene].trigger()
+
+    # WHEN: The user tries it, and OBS does not answer
+    dialog.test_button.click()
+    obs.answer(ObsError.NoAnswer)
+
+    # THEN: OBS was asked, the window says that it did not work, and nothing went live
+    assert obs.sent == [('SetCurrentProgramScene', 'Camera')]
+    assert dialog.test_label.text() == 'OBS did not answer' and openlp.live.service_item is None
+
+
+def test_address_without_its_beginning(openlp, qtbot):
+    # GIVEN: The window, with an action for a web address
+    dialog = open_dialog(openlp, qtbot, 2)
+    dialog.add_menu_actions[Kind.Web].trigger()
+
+    # WHEN: The user types it as in a browser
+    dialog.rows[0].editor.setText('192.168.1.50/dim')
+    dialog.rows[0].editor.editingFinished.emit()
+
+    # THEN: It gets its beginning
+    assert dialog.chosen.actions == [ItemAction(Kind.Web, 'http://192.168.1.50/dim')]
+
+
+def test_actions_in_the_service_list(openlp, obs):
+    # GIVEN: An item with a start, two actions and an end
+    set_start(openlp.items[2], '09:55')
+    set_actions(openlp.items[2], [camera(), ItemAction(Kind.Alert, '<b>')])
+    choose(openlp.items[2], Action.Next)
+
+    # WHEN: The list is drawn
+    openlp.manager.repaint_service_list(2, -1)
+
+    # THEN: It has all of them, and the tooltip says which actions
+    row = openlp.manager.service_manager_list.topLevelItem(2)
+    assert row.text(0) == f'{show_time("09:55")}  Welcome  \u2022 2 actions  \u2192 next'
+    assert 'Switch OBS scene: Camera<br>Show an alert: &lt;b&gt;' in row.toolTip(0)
+
+
+def test_button_above_the_service(openlp, monkeypatch):
+    # GIVEN: A service without a selected item
+    positions = []
+    monkeypatch.setattr(AutomationDialog, 'exec', lambda dialog: positions.append(dialog.position))
+    manager, button = openlp.manager, openlp.plugin.service_list.open_action
+    manager.service_manager_list.setCurrentItem(None)
+    manager.set_modified.reset_mock()
+
+    # WHEN: The user clicks the button, and cancels the window
+    button.trigger()
+
+    # THEN: It began with the first item, and the service has not changed
+    assert positions == [0]
+    manager.set_modified.assert_not_called()
+
+    # WHEN: The service is empty
+    manager.service_items = []
+    manager.repaint_service_list(-1, -1)
+
+    # THEN: There is nothing to choose for
+    assert not button.isEnabled()
+
+
+def test_setting_up_obs(openlp, qtbot, settings, monkeypatch):
+    # GIVEN: The window about OBS, for the first time
+    runner = openlp.plugin.action_runner
+    started = []
+    monkeypatch.setattr(runner.obs, 'start', lambda *arguments: started.append(arguments))
+    dialog = ObsDialog(None, settings)
+    qtbot.addWidget(dialog)
+    assert dialog.address_edit.text() == 'localhost' and dialog.port_spin_box.value() == 4455
+
+    # WHEN: The user types the password, and chooses OK
+    dialog.password_edit.setText('secret')
+    dialog.accept()
+    runner.connect_obs()
+
+    # THEN: The plugin connects with that
+    assert started == [('localhost', 4455, 'secret')]
+
+    # WHEN: The user does not want to use OBS anymore
+    again = ObsDialog(None, settings)
+    qtbot.addWidget(again)
+    again.use_check_box.setChecked(False)
+    again.accept()
+    runner.connect_obs()
+
+    # THEN: It does not connect, and still knows the password
+    assert started[1][0] is None and settings.value('service_automation/obs password') == 'secret'

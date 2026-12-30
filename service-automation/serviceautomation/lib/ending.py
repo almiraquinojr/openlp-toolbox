@@ -26,6 +26,8 @@ import uuid
 
 from openlp.core.lib.serviceitem import ServiceItem
 
+from .actions import KEY as ACTIONS_KEY
+from .actions import get_actions, load_actions, set_actions
 from .clock import is_time
 from .countdown import KEY as COUNTDOWN_KEY
 from .countdown import Countdown, get_countdown, set_countdown, use_own_theme
@@ -146,8 +148,8 @@ def set_start(item, start):
 
 def keep_in_service_files():
     """
-    Have service items save and load their ending, start and countdown, and keep the first two when they are edited.
-    This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
+    Have service items save and load their ending, start, actions and countdown, and keep all but the last when they
+    are edited. This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
     """
     if hasattr(ServiceItem.get_service_repr, KEY):
         return
@@ -161,6 +163,8 @@ def keep_in_service_files():
             data['header'][KEY] = ending.to_dict()
         if get_start(self) is not None:
             data['header'][START_KEY] = get_start(self)
+        if get_actions(self):
+            data['header'][ACTIONS_KEY] = [action.to_dict() for action in get_actions(self)]
         if get_countdown(self) is not None:
             data['header'][COUNTDOWN_KEY] = get_countdown(self).to_dict()
         return data
@@ -170,6 +174,7 @@ def keep_in_service_files():
         header = service_item['serviceitem']['header']
         setattr(self, KEY, Ending.from_dict(header.get(KEY)))
         set_start(self, header.get(START_KEY))
+        set_actions(self, load_actions(header.get(ACTIONS_KEY)))
         if self.is_text():
             set_countdown(self, Countdown.from_dict(header.get(COUNTDOWN_KEY)))
             if get_countdown(self) is not None:
@@ -179,6 +184,7 @@ def keep_in_service_files():
         original_merge(self, other)
         setattr(self, KEY, get_ending(other))
         set_start(self, get_start(other))
+        set_actions(self, get_actions(other))
 
     def update_theme(self, theme):
         # "Change Item Theme" in the menu of the item

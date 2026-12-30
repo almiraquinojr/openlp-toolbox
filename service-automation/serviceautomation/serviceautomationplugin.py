@@ -24,7 +24,8 @@ Service Automation community plugin.
 OpenLP 3.1.x loads it from ``<data folder>/contrib/plugins/serviceautomation/``, so it works with an official
 build without rebuilding OpenLP. It uses relative imports so the folder can live anywhere the loader finds it.
 
-For each item of the service, the user can choose when it starts, and what happens when it ends. An item
+For each item of the service, the user can choose when it starts, what it does when it goes live, such as switching
+the scene in OBS, and what happens when it ends. An item
 can also be a countdown.
 """
 import logging
@@ -43,19 +44,27 @@ from openlp.core.version import get_version
 from .lib.advancer import Advancer
 from .lib.countdown import CountdownRunner
 from .lib.ending import keep_in_service_files
+from .lib.obs import DEFAULT_PORT
+from .lib.runner import ActionRunner
 from .lib.schedule import Scheduler
 from .lib.servicelist import ServiceList
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.2.0'
+__version__ = '0.3.0'
 
 # The 3.1.x releases this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
 FIRST_SUPPORTED_PATCH = 7
 
 # Settings.value() raises KeyError for unknown keys, and State reads the status while the plugin is constructed
-Settings.extend_default_settings({'service_automation/status': PluginStatus.Active})
+Settings.extend_default_settings({
+    'service_automation/status': PluginStatus.Active,
+    'service_automation/use obs': False,
+    'service_automation/obs address': 'localhost',
+    'service_automation/obs port': DEFAULT_PORT,
+    'service_automation/obs password': ''
+})
 
 
 def is_supported(version):
@@ -83,6 +92,7 @@ class ServiceAutomationPlugin(Plugin):
         self.weight = -1
         self.advancer = None
         self.countdown_runner = None
+        self.action_runner = None
         self.scheduler = None
         self.service_list = None
         # UiIcons() first, as it sets qtawesome's default colour from the palette
@@ -112,10 +122,13 @@ class ServiceAutomationPlugin(Plugin):
         if self.advancer is None:
             self.countdown_runner = CountdownRunner()
             self.countdown_runner.start()
-            advancer = Advancer(self.countdown_runner)
+            self.action_runner = ActionRunner()
+            self.action_runner.start()
+            advancer = Advancer(self.countdown_runner, self.action_runner)
             advancer.start()
             self.advancer = advancer
-            self.service_list = ServiceList(self.icon, self.countdown_icon, advancer.on_live_changed)
+            self.service_list = ServiceList(self.icon, self.countdown_icon, advancer.on_live_changed,
+                                            self.action_runner)
             self.service_list.add()
             self.scheduler = Scheduler(advancer)
             self.scheduler.start()
@@ -133,6 +146,8 @@ class ServiceAutomationPlugin(Plugin):
         self.advancer = None
         self.countdown_runner.stop()
         self.countdown_runner = None
+        self.action_runner.stop()
+        self.action_runner = None
         if not self.is_active():
             self.service_list.remove()
 
@@ -143,7 +158,8 @@ class ServiceAutomationPlugin(Plugin):
         """
         return translate('ServiceAutomationPlugin', '<strong>Service Automation</strong><br />Starts items of the '
                          'service by itself: at a time, or when another one ends, such as a welcome image after a '
-                         'video. Right-click an item in the service and choose <em>Automation</em>. '
+                         'video. An item can also switch the scene in OBS when it goes live. '
+                         'Right-click an item in the service and choose <em>Automation</em>. '
                          'The toolbar of the service has a button to add a countdown.')
 
     def set_plugin_text_strings(self):

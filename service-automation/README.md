@@ -5,6 +5,9 @@ Starts items of the service by itself, without anyone at the computer:
 - **when another item ends**, such as a welcome image after the opening video;
 - **at a time of the day**, such as the opening video at 10:00.
 
+An item can also **do something when it goes live**: switch the scene in OBS, start or stop the recording there, show an
+alert, or call a web address, such as one that dims the lights.
+
 It also adds a **countdown**, such as "We start in 05:00".
 
 ## Install
@@ -14,14 +17,17 @@ itself.
 
 ## Choosing for an item
 
-Right-click an item in the service and choose *Automation...*. One window has both when it starts and what happens when
-it ends:
+Right-click an item in the service and choose *Automation...*, or click the button next to the stopwatch above the
+service. The window has all items of the service on the left. On the right is what the selected one does: when it starts,
+what it does when it goes live, and what happens when it ends:
 
-![Choosing when a video starts, and what happens when it ends](docs/dialog.png)
+![Choosing when an item starts, what it does when it goes live, and what happens when it ends](docs/dialog.png)
+
+Nothing changes before you choose *OK*, which keeps the choices of all items.
 
 ## When an item ends
 
-Under *When It Ends*, choose one of these:
+Under *When it ends*, choose one of these:
 
 | | Videos and audio | Songs, custom slides, Bible verses and images |
 |---|---|---|
@@ -30,7 +36,7 @@ Under *When It Ends*, choose one of these:
 | Play it again | yes | |
 | Blank the screen, or show only the theme | | yes |
 
-The service shows what you chose behind each item:
+The service shows what you chose behind each item, also how many actions it has. Point at an item to see which:
 
 ![The service, with what happens after each item](docs/service.png)
 
@@ -38,7 +44,7 @@ The service shows what you chose behind each item:
 
 - **Videos and audio** end when they were played to the end, not when you stop them. *Wait after the end* adds a pause,
   in which the screen is black. While *Loop* is on in the player, they do not end.
-- **Items with slides** end when the last slide was on the screen for the *Time on the last slide*. To have the slides
+- **Items with slides** end after the last slide was shown for the time you choose. To have the slides
   before it change by themselves too, use OpenLP's *Auto play slides > Auto play slides Once*. While they play in a
   loop, they do not end.
 
@@ -51,7 +57,7 @@ slides, which starts again from the beginning when you show it again.
 
 ## At a time of the day
 
-Under *Start*, turn on *Start by itself at* and choose the time. Any item can have a time, also a presentation.
+Under *Starts*, turn on *By itself at* and choose the time. Any item can have a time, also a presentation.
 (OpenLP's own *Start Time* is something else: where in a video to begin.)
 
 One minute before the time, a notice appears above the service. *Don't Start* skips the item for that day:
@@ -66,6 +72,46 @@ One minute before the time, a notice appears above the service. *Don't Start* sk
   computer that was asleep, unless it is less than a minute late.
 - When items have the same time, the first one in the service starts.
 
+## When an item goes live
+
+Under *When it goes live*, choose *Add Action*. An item can have several, which are done in their order each time it goes
+live, by hand or by itself. Choosing another slide of it, or editing it, does not do them again.
+
+| Action | What it does |
+|---|---|
+| Switch OBS scene | Shows another scene in OBS, such as the camera during the sermon. |
+| OBS recording | Starts or stops the recording. |
+| Show an alert | Shows a text on the screen, as *Tools > Show Alert Message* does, with the settings of OpenLP's Alerts plugin. |
+| Call a web address | Asks for an address that starts with `http://` or `https://`, as many lights and switches on the network can be controlled with. The answer is not shown. |
+
+*Test Now* does the actions of the item without showing it. That is real: OBS does switch, and an alert is on the screen.
+
+### Setting up OBS
+
+This needs OBS 28 or later, on this computer or another one in your network. Nothing has to be installed in OBS.
+
+1. In OBS, choose *Tools > WebSocket Server Settings*, turn on *Enable WebSocket server*, and find the password under
+   *Show Connect Info*.
+2. In the *Automation* window, choose *Set Up OBS...* and fill in the password. For OBS on another computer, also fill in
+   the address of that one. Its firewall has to let OBS be reached, on port 4455.
+
+The window then offers the scenes of OBS. OpenLP stays connected, and connects again by itself when OBS is started later.
+The connection is not encrypted, so only use it in a network you trust. The address and the password are in the settings of
+this computer, not in the service file.
+
+### When it does not work
+
+The service goes on, whatever OBS does. A notice above the service says what did not work, such as *OBS did not answer*,
+and *Try Again* does only that again. An item that switches to another scene also ends a notice about the scene before.
+
+![The notice when OBS did not answer](docs/obs-notice.png)
+
+- The actions know a scene by its name. After you rename it in OBS, choose it again: the window warns about it.
+- On a computer where OBS is not set up, the actions for OBS are skipped without a notice, so that you can prepare the
+  service there.
+- Web addresses in a service file are called on each computer that shows the item. Look at them before you use a service
+  file from someone else.
+
 ## A countdown
 
 Choose *Add Countdown* in the toolbar of the service, the button with a stopwatch:
@@ -77,7 +123,7 @@ Choose *Add Countdown* in the toolbar of the service, the button with a stopwatc
 - *For* takes the same time each time the item goes live.
 
 To play the opening video when it reaches zero, right-click the countdown, choose *Automation...*, and then the video
-under *When It Ends*. If you choose nothing there, it stays at 00:00. It can also start by itself, under *Start*.
+under *When it ends*. If you choose nothing there, it stays at 00:00. It can also start by itself, under *Starts*.
 
 Under *Theme* you can give the countdown a theme of its own, which it then has whatever *Theme Level* is in OpenLP's
 settings. *Default* is the theme that other items in the service get. A computer that does not have the chosen theme uses

@@ -29,6 +29,7 @@ from openlp.core.common.mixins import RegistryProperties
 from openlp.core.ui import HideMode
 from openlp.core.ui.media import is_looping_playback
 
+from .actions import get_actions
 from .countdown import get_countdown
 from .ending import Action, actions_for, get_ending
 
@@ -41,12 +42,14 @@ class Advancer(QtCore.QObject, RegistryProperties):
     when its last slide was on the screen for the chosen time. A countdown ends when it reaches zero. In each case the
     time to wait is counted by ``timer``.
     """
-    def __init__(self, countdown_runner):
+    def __init__(self, countdown_runner, action_runner):
         """
         :param countdown_runner: The ``CountdownRunner``, which knows when a countdown is over.
+        :param action_runner: The ``ActionRunner``, which does the actions of items that go live.
         """
         super().__init__()
         self.countdown_runner = countdown_runner
+        self.action_runner = action_runner
         self.timer = QtCore.QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.on_timeout)
@@ -66,8 +69,11 @@ class Advancer(QtCore.QObject, RegistryProperties):
             before = live.service_item
             original_add(item, slide_no)
             # Not when it was live already, and only another slide was chosen
-            if live.service_item is not before and get_countdown(live.service_item):
+            if live.service_item is before:
+                return
+            if get_countdown(live.service_item):
                 self.show_live_item()
+            self.action_runner.item_is_live(get_actions(item))
         # Items go live with this, by hand too. Being edited or drawn again does not, and leaves the screen as it is.
         live.add_service_manager_item = add_service_manager_item
 
