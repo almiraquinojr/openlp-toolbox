@@ -32,7 +32,7 @@ DESCRIPTIONS = {
     'interactiveeditor': 'Edit songs and custom slides next to how they look',
     'songsync': 'Keep songs the same on several computers',
     'wpsoffice': 'Show presentations with WPS Office',
-    'serviceautomation': 'Start items at a time or after another one, and a countdown',
+    'serviceautomation': 'Start items at a time or after another one, switch OBS scenes, and a countdown',
     'tweaks': 'Small corrections of OpenLP, to choose from',
     'stagedesigner': 'Make stage views for the band, the speaker or a stream',
     'themedesigner': 'Make themes on a canvas, as they will be on the screen',

@@ -29,6 +29,8 @@ from openlp.core.common.mixins import RegistryProperties
 from openlp.core.ui import HideMode
 from openlp.core.ui.media import is_looping_playback
 
+from .actions import get_actions
+from .actionsitem import is_actions_item
 from .countdown import get_countdown
 from .ending import Action, actions_for, get_ending
 
@@ -41,17 +43,23 @@ class Advancer(QtCore.QObject, RegistryProperties):
     when its last slide was on the screen for the chosen time. A countdown ends when it reaches zero. In each case the
     time to wait is counted by ``timer``.
     """
-    def __init__(self, countdown_runner):
+    def __init__(self, countdown_runner, action_runner):
         """
         :param countdown_runner: The ``CountdownRunner``, which knows when a countdown is over.
+        :param action_runner: The ``ActionRunner``, which does the actions of items that go live.
         """
         super().__init__()
         self.countdown_runner = countdown_runner
+        self.action_runner = action_runner
         self.timer = QtCore.QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.on_timeout)
+        # Whether an item goes live by itself, and not because the user chose it
+        self.is_going = False
         # The live item the timer runs for
         self.waiting_for = None
+        # The live item that ended and went on to one that only does actions, so that it is still live
+        self.ended = None
 
     def start(self):
         """
@@ -66,10 +74,30 @@ class Advancer(QtCore.QObject, RegistryProperties):
             before = live.service_item
             original_add(item, slide_no)
             # Not when it was live already, and only another slide was chosen
-            if live.service_item is not before and get_countdown(live.service_item):
+            if live.service_item is before:
+                return
+            if get_countdown(live.service_item):
                 self.show_live_item()
+            self.action_runner.item_is_live(get_actions(item), is_by_hand=not self.is_going)
         # Items go live with this, by hand too. Being edited or drawn again does not, and leaves the screen as it is.
         live.add_service_manager_item = add_service_manager_item
+        manager = self.service_manager
+        original_make_live, original_make_preview = manager.make_live, manager.make_preview
+
+        def make_live(row=-1):
+            item = manager.get_service_item()
+            if item and is_actions_item(item):
+                self.action_runner.run_item(item, is_by_hand=not self.is_going)
+            else:
+                original_make_live(row)
+
+        def make_preview():
+            item = manager.get_service_item()
+            if not item or not is_actions_item(item):
+                original_make_preview()
+        # Everything that makes an item of the service live comes here, also the remote
+        manager.make_live, manager.make_preview = make_live, make_preview
+        self.action_runner.item_done.connect(self.on_actions_done)
 
     def stop(self):
         """
@@ -78,6 +106,9 @@ class Advancer(QtCore.QObject, RegistryProperties):
         self.cancel()
         # Uncovers the class's own method
         del self.live_controller.add_service_manager_item
+        del self.service_manager.make_live
+        del self.service_manager.make_preview
+        self.action_runner.item_done.disconnect(self.on_actions_done)
         self.media_controller.vlc_live_media_stop.disconnect(self.on_media_ended)
         self.live_controller.slidecontroller_changed.disconnect(self.on_live_changed)
 
@@ -163,7 +194,7 @@ class Advancer(QtCore.QObject, RegistryProperties):
         if self.waiting_for is not None and (item is not self.waiting_for or not self.is_at_end()):
             # OpenLP makes a copy of the item each time it goes live
             self.cancel()
-        if item is None or item.is_media() or self.waiting_for is not None:
+        if item is None or item.is_media() or self.waiting_for is not None or item is self.ended:
             return
         ending = self.live_ending()
         if ending is not None and self.is_at_end():
@@ -196,26 +227,57 @@ class Advancer(QtCore.QObject, RegistryProperties):
             if item is None:
                 log.warning('There is no item to go to')
             else:
+                if is_actions_item(item):
+                    # The live item stays at its end, but that happens once
+                    self.ended = self.live_controller.service_item
                 self.go_to(item)
 
-    def find_target(self, ending):
+    def on_actions_done(self, item):
         """
+        An item that only does actions is ready: go on to what was chosen for that.
+
+        :param item: The ``ServiceItem``.
+        """
+        ending = get_ending(item)
+        if ending is None or ending.action not in (Action.Next, Action.Item):
+            return
+        items = [entry['service_item'] for entry in self.service_manager.service_items]
+        position = next((position for position, other in enumerate(items)
+                         if other.unique_identifier == item.unique_identifier), None)
+        target = None if position is None else self.find_target(ending, position)
+        if target is None:
+            log.warning('There is no item to go to after the actions')
+        elif is_actions_item(target) and self.action_runner.has_just_begun(target):
+            log.warning('Items go to each other in a circle, which was stopped')
+        else:
+            self.go_to(target)
+
+    def find_target(self, ending, position=None):
+        """
+        :param ending: The :class:`~.ending.Ending`.
+        :param position: The position in the service of the item that ends. Without it, that is the live one.
         :return: The item to go to, or None. Items that OpenLP cannot show are skipped, as it would ask for a click.
         """
         items = [entry['service_item'] for entry in self.service_manager.service_items]
         if ending.action == Action.Next:
-            items = items[self.find_live_item() + 1:]
+            items = items[(self.find_live_item() if position is None else position) + 1:]
         else:
             items = [item for item in items if get_ending(item) and get_ending(item).id == ending.target]
         return next((item for item in items if item.is_valid), None)
 
     def go_to(self, item):
         """
-        Make an item of the service live, and show it.
+        Make an item of the service live, and show it. One that only does actions does those.
 
         :param item: The service item.
         """
-        self.service_manager.set_item_by_uuid(item.unique_identifier)
+        self.is_going = True
+        try:
+            self.service_manager.set_item_by_uuid(item.unique_identifier)
+        finally:
+            self.is_going = False
+        if is_actions_item(item):
+            return
         live = self.live_controller
         if live.service_item is None or live.service_item.unique_identifier != item.unique_identifier:
             return

@@ -150,7 +150,7 @@ Name: "songselect"; Description: "SongSelect in Your Browser {#SongSelectVersion
 Name: "interactiveeditor"; Description: "Interactive Editor {#EditorVersion} - edit songs and custom slides next to how they look"; Types: custom
 Name: "songsync"; Description: "SongSync {#SongSyncVersion} - keep songs the same on several computers"; Types: custom
 Name: "wpsoffice"; Description: "WPS Office {#WpsOfficeVersion} - show presentations with WPS Office"; Types: custom
-Name: "serviceautomation"; Description: "Service Automation {#ServiceAutomationVersion} - start items at a time or after another one, and a countdown"; Types: custom
+Name: "serviceautomation"; Description: "Service Automation {#ServiceAutomationVersion} - start items at a time or after another one, switch OBS scenes, and a countdown"; Types: custom
 Name: "tweaks"; Description: "Tweaks {#TweaksVersion} - small corrections of OpenLP, to choose from"; Types: custom
 Name: "stagedesigner"; Description: "Stage Designer {#StageDesignerVersion} - make stage views for the band, the speaker or a stream"; Types: custom
 Name: "themedesigner"; Description: "Theme Designer {#ThemeDesignerVersion} - make themes on a canvas, as they will be on the screen"; Types: custom

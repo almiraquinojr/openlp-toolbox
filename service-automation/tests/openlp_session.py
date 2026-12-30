@@ -136,16 +136,24 @@ def choose(position, action, target=None, seconds=0, picture=None):
 
     def answer():
         dialog = QtWidgets.QApplication.activeModalWidget()
-        dialog.buttons[action].setChecked(True)
+        dialog.end_combo_box.setCurrentIndex(dialog.end_combo_box.findData(action))
         if target:
             dialog.item_combo_box.setCurrentIndex(dialog.item_combo_box.findText(target, QtCore.Qt.MatchContains))
         dialog.seconds_spin_box.setValue(seconds)
         if picture:
-            # With a start too, only for the picture
+            # With a start, actions and OBS, only for the picture
             dialog.check_box.setChecked(True)
             dialog.time_edit.setTime(QtCore.QTime(10, 0))
+            obs = dialog.runner.obs
+            obs.state, obs.scenes, obs.current_scene = 'connected', ['Camera', 'Video'], 'Video'
+            obs.changed.emit()
+            for kind in ('obs scene', 'obs recording'):
+                dialog.add_menu_actions[kind].trigger()
             until(lambda: False, .3)
             dialog.grab().save(str(sandbox / picture))
+            for row in list(dialog.rows):
+                row.remove_button.click()
+            obs.stop()
             dialog.check_box.setChecked(False)
         dialog.accept()
     QtCore.QTimer.singleShot(300, answer)
