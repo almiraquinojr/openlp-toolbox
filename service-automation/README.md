@@ -11,6 +11,8 @@ stream there, show an alert, or call a web address, such as one that dims the li
 These actions can also be an **item of their own**, which runs while something else is live. And there is a **countdown**,
 such as "We start in 05:00".
 
+To keep an overview, the items can be in **sections**, such as "Worship" and "Sermon".
+
 ## Install
 
 See [the main README](../README.md#install). It needs OpenLP **3.1.7 or a later 3.1.x**; on anything else it disables
@@ -209,6 +211,32 @@ desktop. You can still hide the screen after that.
 The stage view and the remote show the time too. *Edit Countdown...* in its menu also works while it is live; one of the kind *For* starts again then.
 While the screen is blanked, the time goes on, but nothing happens at zero until you show the screen again.
 
+## Sections
+
+A section has a heading with a colour, and goes on until the next heading:
+
+![A service with sections](docs/sections.png)
+
+Right-click the item that comes first in the section, choose *Add Section Above*, and type a name.
+
+- **Folding**: click a heading to fold its section, and again to open it. A folded section says *live* when its item
+  is. It opens by itself when the service goes on to it. *Collapse all* and *Expand all* under the service do this for all
+  sections, together with the slides of the items.
+- **Name and colour**: right-click the heading. A double click also changes the name.
+- **Moving a section**: drag its heading, or choose *Move Section Up* or *Move Section Down* in its menu. Its items come
+  with it.
+- **Moving an item to another section**: drag it there. A line shows where it goes, and a text says in which section.
+  With *Move up*, the first item of a section comes in the section above, and with *Move down* the last one in the
+  section below.
+- **Removing**: *Remove Section, Keep Its Items* in the menu of the heading. The items come in the section above.
+
+![The menu of a section](docs/section-menu.png)
+
+A section always has an item. When its first item is deleted or moved away, the heading passes to the next one. With its
+last item, the section goes too. In a folded section, the *Delete* key first opens it, to show which item is selected.
+
+The remote, the stage view and the printed service order do not show sections.
+
 ## Good to know
 
 - With a video as the background of the theme, turn on *Theme background videos come back after a hidden screen* in the
@@ -216,7 +244,8 @@ While the screen is blanked, the time goes on, but nothing happens at zero until
   and show it again.
 
 - The choices are saved in the service file. A computer without the plugin can open that file too, but loses them when it
-  saves it. A countdown is a custom slide there, on which the time stands still.
+  saves it. That goes for sections too. A countdown is a custom slide there, on which the time stands still. Which
+  sections are folded is not saved.
 - Presentations (PowerPoint, Impress, PDF) can only have a start, as OpenLP is not told when they end. They can be the
   item to go to.
 - Only items in the service count, not those shown from the library.

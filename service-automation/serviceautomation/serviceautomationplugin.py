@@ -25,8 +25,7 @@ OpenLP 3.1.x loads it from ``<data folder>/contrib/plugins/serviceautomation/``,
 build without rebuilding OpenLP. It uses relative imports so the folder can live anywhere the loader finds it.
 
 For each item of the service, the user can choose when it starts, what it does when it goes live, such as switching
-the scene in OBS, and what happens when it ends. An item
-can also be a countdown.
+the scene in OBS, and what happens when it ends. An item can also be a countdown, and the items can be in sections.
 """
 import logging
 import re
@@ -47,6 +46,7 @@ from .lib.ending import keep_in_service_files
 from .lib.obs import DEFAULT_PORT
 from .lib.runner import ActionRunner
 from .lib.schedule import Scheduler
+from .lib.sectionlist import draw_in_the_list
 from .lib.servicelist import ServiceList
 from .lib.templates import SETTING as TEMPLATES_SETTING
 
@@ -109,6 +109,7 @@ class ServiceAutomationPlugin(Plugin):
         State().update_pre_conditions('service_automation', self.check_pre_conditions())
         if self.check_pre_conditions():
             keep_in_service_files()
+            draw_in_the_list()
 
     def check_pre_conditions(self):
         """
@@ -162,7 +163,8 @@ class ServiceAutomationPlugin(Plugin):
                          'service by itself: at a time, or when another one ends, such as a welcome image after a '
                          'video. An item can also switch the scene in OBS when it goes live. '
                          'Right-click an item in the service and choose <em>Automation</em>. '
-                         'The toolbar of the service has a button to add a countdown.')
+                         'The toolbar of the service has a button to add a countdown. '
+                         'To put items in a section, right-click one and choose <em>Add Section Above</em>.')
 
     def set_plugin_text_strings(self):
         """

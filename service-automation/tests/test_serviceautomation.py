@@ -181,6 +181,7 @@ def openlp(settings, state, registry, qtbot, monkeypatch):
     yield SimpleNamespace(live=live, media=media, manager=manager, items=items, plugin=plugin, registry=registry)
     if plugin.advancer:
         plugin.countdown_runner.stop()
+        plugin.action_runner.stop()
         plugin.scheduler.stop()
         plugin.advancer.stop()
 

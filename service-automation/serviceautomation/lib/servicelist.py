@@ -37,6 +37,7 @@ from .clock import show_time
 from .countdown import fill_item, get_countdown, make_item
 from .countdowndialog import CountdownDialog
 from .ending import actions_for, get_ending, get_start
+from .sectionlist import SectionList
 from .templates import load_templates
 
 # Of the button in the toolbar
@@ -66,6 +67,7 @@ class ServiceList(RegistryProperties):
         self.list_action = None
         self.list = None
         self.templates_menu = None
+        self.sections = None
 
     def add(self):
         """
@@ -108,9 +110,12 @@ class ServiceList(RegistryProperties):
         manager.toolbar.widgetForAction(self.list_action).setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.live_text, self.live_icon = manager.make_live_action.text(), manager.make_live_action.icon()
         self.action_runner.runs_changed.connect(self.show_running)
+        self.sections = SectionList()
+        self.sections.add()
         original_repaint = manager._repaint_service_list
 
         def repaint():
+            self.sections.before_repaint()
             result = original_repaint()
             self.show_choices()
             return result
@@ -136,6 +141,8 @@ class ServiceList(RegistryProperties):
         self.list_action = self.list = self.templates_menu = None
         self.restore_menu()
         self.action_runner.runs_changed.disconnect(self.show_running)
+        self.sections.remove()
+        self.sections = None
         # Uncovers the class's own method
         del manager._repaint_service_list
         manager.repaint_service_list(manager.find_service_item()[0], -1)
