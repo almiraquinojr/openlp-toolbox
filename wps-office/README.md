@@ -1,12 +1,12 @@
 # WPS Office – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
-Shows presentations with WPS Office, on Windows computers without Microsoft PowerPoint: slides with their pictures,
+Shows presentations with WPS Office, on Windows computers without Microsoft PowerPoint and on Linux: slides with their pictures,
 titles and notes in OpenLP, animations, blanking and showing the desktop.
 
 ## Install
 
-See [the main README](../README.md#install). It needs Windows, WPS Office and OpenLP **3.1.7 or a later 3.1.x**; on
-anything else it disables itself.
+See [the main README](../README.md#install). It needs Windows or [Linux](#linux), WPS Office and OpenLP **3.1.7 or a later
+3.1.x**; on anything else it disables itself.
 
 Then set *Presentations* to *Active* in *Settings > Manage Plugins*, if it is not yet. *WPS Office* takes the place of
 *Powerpoint* in *Settings > Configure OpenLP > Presentations*, and the *PowerPoint options* there apply to it.
@@ -24,6 +24,28 @@ As with PowerPoint: add `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.pptm` or `.odp` file
 - If a show is ended in WPS itself, such as with *Esc*, the *Live* panel keeps the slide. Select a slide to start
   it again.
 - While WPS is open, OpenLP's presentations are visible in its window too.
+
+## Linux
+
+This is new, and was only tried with WPS Office 12.1.2 in WSL, not yet on a computer with Linux itself. The installer and
+Toolbox Updates do not offer it yet: copy the folder `wpsoffice` to `~/.local/share/openlp/contrib/plugins/`.
+
+Before OpenLP can use WPS:
+
+1. Open WPS Presentation once, and accept its license.
+2. Set WPS to multi-component mode in its settings, so that Writer, Presentation and Spreadsheets are separate programs. It
+   does not answer OpenLP otherwise.
+3. Start OpenLP again.
+
+If *WPS Office* is still not in the settings of *Presentations*, OpenLP's log says why.
+
+What is different from Windows:
+
+- OpenLP starts a WPS of its own, without a window. The files you have open in WPS are apart from it, and you can close
+  WPS during a show.
+- On Wayland the *Live* panel shows the picture of the slide, without animations: programs cannot look at the screen there.
+- OpenLP's Flatpak cannot use it, as it has no access to WPS.
+- WPS decides what its free edition may be used for: read its license.
 
 ## Why a plugin
 

@@ -164,13 +164,13 @@ jobs:
       - name: Test the plugins
         run: |
           failed=0
-          for plugin in songselect interactive-editor songsync service-automation tweaks toolbox-updates; do
+          for plugin in songselect interactive-editor songsync wps-office service-automation tweaks toolbox-updates; do
             (cd "$plugin" && python -m pytest) || failed=1
           done
           exit $failed
 
-  # The plugins that need Windows for their tests: WPS Office is only for Windows, Stage Designer and Theme Designer need
-  # a screen for Qt's web engine, and for Toolbox Updates replacing files is different on Windows.
+  # The plugins that need Windows for their tests: WPS Office is controlled in another way there, Stage Designer and Theme
+  # Designer need a screen for Qt's web engine, and for Toolbox Updates replacing files is different on Windows.
   plugins-windows:
     runs-on: windows-latest
     timeout-minutes: 10

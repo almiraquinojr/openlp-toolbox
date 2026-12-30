@@ -30,16 +30,23 @@ WPS Office copies PowerPoint's interface, so this builds on OpenLP's PowerPoint 
   could end the live show, or close a file the user is editing.
 * A presentation opened without a window is closed when its show ends, which would lose it when blanking to the desktop.
   Opened with a window it stays, and as long as WPS itself is hidden the window is too.
+
+On Linux :mod:`~wpsoffice.lib.wpsclient` gives the same interface. There OpenLP gets a WPS of its own, apart from the
+one the user works in, and the show's window is found and placed through X11.
 """
 import ctypes
 import logging
 import os
 import re
 import time
+from types import SimpleNamespace
 
-from openlp.core.common.platform import is_win
+from PyQt5 import QtWidgets
+
+from openlp.core.common.platform import is_linux, is_wayland_compositor, is_win
 from openlp.core.common.registry import Registry
 from openlp.core.display.screens import ScreenList
+from openlp.plugins.presentations.lib import powerpointcontroller
 from openlp.plugins.presentations.lib.powerpointcontroller import PowerpointController, PowerpointDocument
 from openlp.plugins.presentations.lib.presentationcontroller import PresentationList
 
@@ -52,7 +59,10 @@ if is_win():
     import win32gui
     COM_ERRORS = (AttributeError, pywintypes.com_error)
 else:
-    COM_ERRORS = (AttributeError,)
+    from . import wpsclient
+    COM_ERRORS = (AttributeError, wpsclient.WpsError)
+    # OpenLP's PowerPoint controller catches these errors, but only has the name on Windows
+    powerpointcontroller.pywintypes = SimpleNamespace(com_error=wpsclient.WpsError)
 
 log = logging.getLogger(__name__)
 
@@ -101,6 +111,13 @@ def is_own_window(hwnd):
 
 def is_wps_installed():
     """Whether WPS Presentation can be used."""
+    if is_linux():
+        if wpsclient.find_wps() is None:
+            return False
+        obstacle = wpsclient.get_obstacle()
+        if obstacle:
+            log.warning('WPS Office cannot be used: %s', obstacle)
+        return obstacle is None
     return get_server_command(WPS_PROG_ID) is not None
 
 
@@ -123,6 +140,8 @@ class WpsController(PowerpointController):
         self.display_name = 'WPS Office'
         self.document_class = WpsDocument
         self.com_obj_name = WPS_PROG_ID
+        # The connection to WPS on Linux
+        self.connection = None
 
     def check_available(self):
         """
@@ -149,7 +168,20 @@ class WpsController(PowerpointController):
             self.process = None
             for document in self.docs:
                 document.presentation = None
-        super().start_process()
+        if not is_linux():
+            super().start_process()
+        elif self.process is None:
+            self._disconnect()
+            self.connection = wpsclient.Connection(wpsclient.find_wps())
+            self.process = self.connection.application
+
+    def _disconnect(self):
+        """
+        End the connection to WPS on Linux.
+        """
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
 
     def find_open_presentation(self, file_path):
         """
@@ -171,12 +203,13 @@ class WpsController(PowerpointController):
         if self.process is None:
             return
         try:
-            # It is visible when the user opened it
-            if self.process.Presentations.Count == 0 and not self.process.Visible:
+            # It is visible when the user opened it. On Linux it is always OpenLP's own.
+            if self.process.Presentations.Count == 0 and (is_linux() or not self.process.Visible):
                 self.process.Quit()
         except COM_ERRORS:
             log.exception('Could not close WPS Office')
         self.process = None
+        self._disconnect()
 
 
 class WpsDocument(PowerpointDocument):
@@ -256,7 +289,9 @@ class WpsDocument(PowerpointDocument):
         """
         The picture of the current slide, for when the show cannot be seen on the screen. None if it can be.
         """
-        if self.is_active() and time.monotonic() - self.shown_at > DRAWING_TIME:
+        # On Wayland programs cannot take a picture of the screen
+        can_be_seen = not (is_linux() and is_wayland_compositor())
+        if can_be_seen and self.is_active() and time.monotonic() - self.shown_at > DRAWING_TIME:
             return None
         return self.get_thumbnail_path(max(self.ui_slidenumber, 1), True)
 
@@ -266,10 +301,43 @@ class WpsDocument(PowerpointDocument):
         """
         for document in self._documents_of_same_file():
             document.owns_show = False
-        super().start_presentation()
+        if is_linux():
+            self._run_show()
+        else:
+            super().start_presentation()
         self.owns_show = True
         self.shown_at = time.monotonic()
         self._raise_show()
+
+    def _run_show(self):
+        """
+        Start the show on Linux. OpenLP has its own way only on Windows.
+        """
+        try:
+            self.presentation.SlideShowSettings.ShowPresenterView = 0
+            self.presentation.SlideShowSettings.Run()
+        except COM_ERRORS:
+            log.exception('Could not start the show')
+            self.show_error_msg()
+
+    def _place_show(self):
+        """
+        Have the show fill OpenLP's screen on Linux, above other windows.
+        """
+        geometry = []
+        if not self.settings.value('presentations/powerpoint control window'):
+            area = ScreenList().current.display_geometry
+            # X11 counts in the screen's own pixels. Qt only scales sizes, not where a screen starts.
+            screen = QtWidgets.QApplication.screenAt(area.center())
+            scale = screen.devicePixelRatio() if screen else 1
+            geometry = [area.x(), area.y(), round(area.width() * scale), round(area.height() * scale)]
+        try:
+            if not self.controller.connection.place_show(self.file_path.name, *geometry):
+                log.warning('The window of the show was not found')
+        except COM_ERRORS:
+            log.exception('Could not put the show in its place')
+        if len(ScreenList()) > 1:
+            Registry().get('main_window').activateWindow()
 
     def unblank_screen(self):
         """
@@ -292,6 +360,9 @@ class WpsDocument(PowerpointDocument):
         """
         Put the show above other windows. Windows does not let WPS do so itself, as it is not the program in use.
         """
+        if is_linux():
+            self._place_show()
+            return
         if not self.presentation_hwnd:
             return
         try:
