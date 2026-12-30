@@ -228,6 +228,44 @@ def run():
     edit_from_preview(save_and_preview_then_cancel)
     check(shown() == ['Only verse'], 'cancelling after that leaves the saved song in Preview')
 
+    def lines_per_slide():
+        from PyQt5 import QtCore, QtTest
+        until(lambda: form.is_interactive)
+        lyrics = '[Verse 1]\nOne\nTwo\nThree\nFour\nFive\n\n[Chorus 1]\nSix\nSeven'
+        editor.text_edit.setPlainText(lyrics)
+        check(until(lambda: len(editor._slides) == 2), 'a song has a slide for each section')
+        check(form.lines_per_slide_button.isVisible(), 'the toolbar has room for Lines per Slide')
+        menu = form.lines_per_slide_button.menu()
+        menu.popup(form.lines_per_slide_button.mapToGlobal(form.lines_per_slide_button.rect().bottomLeft()))
+        pump(.4)
+        menu.grab().save(SANDBOX + '/lines-menu.png')
+        menu.close()
+        menu.line_actions[2].trigger()
+        check(until(lambda: len(editor._slides) == 4), 'two lines per slide divides it again')
+        pump(.6)
+        slides = editor.slide_list
+        for view, slide_list in (('all', slides.list), ('current', slides.current_list)):
+            slides.view_buttons[view].click()
+            pump(.4)
+            editor.slide_list.slideClicked.emit(0)
+            slide_list.setFocus()
+            for _press in range(3):
+                QtTest.QTest.keyClick(slide_list, QtCore.Qt.Key_Right)
+            check(slides.list.currentRow() == 3 and editor.text_edit.textCursor().block().text() == 'Six',
+                  'the arrow keys go through the slides in the view: ' + view)
+            pump(.6)
+            form.grab().save(SANDBOX + '/lines-per-slide-{view}.png'.format(view=view))
+        slides.view_buttons['all'].click()
+        editor.text_edit.undo()
+        check(editor.text_edit.toPlainText() == lyrics, 'one undo takes it back')
+        for count in (1, 12, 60):
+            editor.text_edit.setPlainText('\n\n'.join('[Verse {n}]\nLine {n}'.format(n=n + 1) for n in range(count)))
+            check(until(lambda: len(editor._slides) == count), 'there are {count} slides'.format(count=count))
+            pump(.3)
+            form.grab().save(SANDBOX + '/grid-{count}.png'.format(count=count))
+        form.reject()
+    edit_from_preview(lines_per_slide)
+
     def long_verse():
         until(lambda: form.is_interactive)
         lines = ['Line {number} of a long verse'.format(number=number) for number in range(40)]

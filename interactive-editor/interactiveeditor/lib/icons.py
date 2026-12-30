@@ -30,6 +30,7 @@ ICONS = {
     'formatting_tags': 'mdi.tag-multiple-outline',
     'insert_section': 'mdi.playlist-plus',
     'interactive_edit': 'mdi.monitor-edit',
+    'lines_per_slide': 'mdi.view-agenda-outline',
     'optional_split': 'mdi.dots-horizontal',
     'split_slide': 'mdi.format-page-break',
     'text_larger': 'mdi.format-font-size-increase',

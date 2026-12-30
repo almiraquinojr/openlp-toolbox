@@ -32,8 +32,9 @@ from interactiveeditor.lib.customeditor import CustomEditorWidget
 from interactiveeditor.lib.interactiveeditor import InteractiveEditorWidget
 from interactiveeditor.lib.library import list_library
 from interactiveeditor.lib.slideeditor import EditorSlide
-from interactiveeditor.lib.slidegrid import AFTER, ALL, ALL_SLIDES, BEFORE, CURRENT_SLIDE, ONLY, SECTION, \
-    background_name, render_thumbnail
+from interactiveeditor.lib.slidegrid import AFTER, ALL, ALL_SLIDES, BEFORE, CURRENT_SLIDE, \
+    MINIMUM_SLIDE_WIDTH, ONLY, SECTION, background_name, render_thumbnail
+from interactiveeditor.lib.verselabels import TAG_COLORS
 from openlp.core.common.registry import Registry
 from openlp.core.lib.formattingtags import FormattingTags
 from openlp.core.lib.theme import Theme
@@ -757,19 +758,66 @@ def test_delete_file(editor, tmp_path):
     assert image.pixelColor(150, 85) == QtGui.QColor('#000000')
 
 
-def test_columns_follow_the_width(editor, qtbot):
-    """The slides fill the width, with more next to each other in a wider window"""
-    # GIVEN: A grid with two slides next to each other
-    def columns():
-        return len({_slide_rect(editor, row).left() for row in range(4) if _slide_rect(editor, row).top() ==
-                    _slide_rect(editor, 0).top()})
-    assert columns() == 2
+def _show_slides(editor, count):
+    """Give the song a number of slides, and return where they are in the grid"""
+    editor.text_edit.setPlainText('\n\n'.join(f'[Verse {number}]\nLine {number}' for number in range(1, count + 1)))
+    editor.refresh_slides()
+    QtWidgets.QApplication.processEvents()
+    return [_slide_rect(editor, row) for row in range(count)]
 
-    # WHEN: The window is made wider
-    editor.resize(1800, 600)
 
-    # THEN: There are four
-    qtbot.waitUntil(lambda: columns() == 4)
+def test_slides_fill_the_grid(editor):
+    """All slides are in sight, as large as fits: fewer are larger, and more are smaller"""
+    # GIVEN: The view of all slides
+    grid = editor.slide_list.list
+    widths = []
+
+    # WHEN: There are more and more of them, and then fewer again
+    for count in (1, 2, 4, 6, 9, 6, 4, 2, 1):
+        slides = _show_slides(editor, count)
+
+        # THEN: All can be seen, in the shape of the screen, without a scroll bar and not over each other
+        assert all(grid.viewport().rect().contains(slide) for slide in slides)
+        assert not grid.verticalScrollBar().isVisible()
+        assert slides[0].width() / slides[0].height() == pytest.approx(editor.ratio, abs=.03)
+        assert not any(one.intersects(other) for one in slides for other in slides if one is not other)
+        widths.append(slides[0].width())
+
+    # THEN: They got smaller and larger again, and a single one is as large as the grid allows
+    assert widths[0] > widths[1] >= widths[2] > widths[3] >= widths[4] and widths == widths[::-1]
+    single = _show_slides(editor, 1)[0]
+    assert single.width() > grid.viewport().width() * .95 or single.height() > grid.viewport().height() * .95
+
+
+def test_many_slides_scroll(editor):
+    """Slides do not get too small to read: with very many, the grid scrolls"""
+    # GIVEN: The view of all slides
+    # WHEN: There are 60
+    slides = _show_slides(editor, 60)
+
+    # THEN: They have a size that can be read, and fill the width next to the scroll bar
+    grid = editor.slide_list.list
+    assert grid.verticalScrollBar().isVisible() and slides[0].width() >= MINIMUM_SLIDE_WIDTH
+    assert grid.viewport().width() - max(slide.right() for slide in slides) < 20
+
+    # WHEN: There are few again
+    _show_slides(editor, 2)
+
+    # THEN: The scroll bar is gone
+    assert not grid.verticalScrollBar().isVisible()
+
+
+def test_slides_follow_the_size_of_the_window(editor, qtbot):
+    """The slides get larger with the window, and are next to each other when that is where the room is"""
+    # GIVEN: Three slides
+    before = _show_slides(editor, 3)[0].width()
+
+    # WHEN: The window is made much wider
+    editor.resize(2400, 600)
+
+    # THEN: They are in one row, and larger
+    qtbot.waitUntil(lambda: len({_slide_rect(editor, row).top() for row in range(3)}) == 1)
+    assert _slide_rect(editor, 0).width() > before
 
 
 def test_only_changed_slides_are_drawn_again(editor):
@@ -855,7 +903,7 @@ def current_view(editor, qtbot):
     return editor
 
 
-def test_view_of_the_current_slide(current_view, settings):
+def test_view_of_the_current_slide(current_view, settings, qtbot):
     """It has the slide of the cursor, as large as fits, with the others in a row under it. The choice is remembered"""
     # GIVEN: The view of the current slide
     editor, grid = current_view, current_view.slide_list
@@ -883,7 +931,7 @@ def test_view_of_the_current_slide(current_view, settings):
 
     # THEN: They are in the grid again, and that is remembered
     assert grid.current_list.isHidden() and settings.value('interactive_editor/slide view') == ALL_SLIDES
-    assert _slide_rect(editor, 0).width() > 200
+    qtbot.waitUntil(lambda: _slide_rect(editor, 0).width() > 200)
 
 
 def test_view_is_restored(editor, settings):
@@ -943,6 +991,166 @@ def test_no_text_in_the_current_view(current_view):
 
     # THEN: There is no slide either
     assert current_view.slide_list.current_list.count() == 0
+
+
+# ---- The keyboard ----------------------------------------------------------------------------------------------------
+
+def _press(widget, *keys):
+    for key in keys:
+        QtTest.QTest.keyClick(widget, key)
+
+
+def test_arrow_keys_in_the_grid(editor, qtbot):
+    """The arrow keys go to the slides around the current one, and the text cursor and the counter follow"""
+    # GIVEN: Eight slides, three next to each other, of which the first was clicked
+    editor.text_edit.setPlainText('\n\n'.join(f'[Verse {number}]\nLine {number}' for number in range(1, 9)))
+    editor.refresh_slides()
+    grid = editor.slide_list.list
+    grid.setFixedSize(800, 500)
+    qtbot.waitUntil(lambda: _slide_rect(editor, 2).top() == _slide_rect(editor, 0).top() < _slide_rect(editor, 3).top())
+    QtTest.QTest.mouseClick(grid.viewport(), QtCore.Qt.LeftButton, pos=_slide_rect(editor, 0).center())
+
+    # WHEN: Keys are pressed
+    for key, row in ((QtCore.Qt.Key_Left, 0), (QtCore.Qt.Key_Up, 0), (QtCore.Qt.Key_Right, 1), (QtCore.Qt.Key_Down, 4),
+                     (QtCore.Qt.Key_Right, 5), (QtCore.Qt.Key_Down, 7), (QtCore.Qt.Key_Down, 7),
+                     (QtCore.Qt.Key_Right, 7), (QtCore.Qt.Key_Up, 4), (QtCore.Qt.Key_Left, 3), (QtCore.Qt.Key_Home, 0),
+                     (QtCore.Qt.Key_End, 7), (QtCore.Qt.Key_PageUp, 1), (QtCore.Qt.Key_PageDown, 7)):
+        _press(grid, key)
+
+        # THEN: They go to the slide in that direction, if there is one
+        assert grid.currentRow() == row
+        assert editor.text_edit.textCursor().block().text() == f'Line {row + 1}'
+        assert editor.slide_list.counter_label.text() == f'Slide {row + 1} of 8'
+
+
+@pytest.mark.parametrize('name', ['current_list', 'list'])
+def test_arrow_keys_in_the_current_view(current_view, name):
+    """All arrow keys go to the slide before or after it, from the large slide and from the small ones"""
+    # GIVEN: The view of the current slide
+    grid = current_view.slide_list
+
+    # WHEN: Keys are pressed
+    for key, row in ((QtCore.Qt.Key_Right, 1), (QtCore.Qt.Key_Down, 2), (QtCore.Qt.Key_Right, 3),
+                     (QtCore.Qt.Key_Right, 3), (QtCore.Qt.Key_Up, 2), (QtCore.Qt.Key_Left, 1), (QtCore.Qt.Key_End, 3)):
+        _press(getattr(grid, name), key)
+
+        # THEN: The large slide is the next or the one before
+        assert grid.list.currentRow() == row and grid.current_list.slides == [grid.list.slides[row]]
+
+
+def test_arrow_keys_without_slides(editor):
+    # GIVEN: No slides
+    editor.text_edit.setPlainText('')
+    editor.refresh_slides()
+
+    # WHEN: Keys are pressed
+    # THEN: Nothing happens
+    _press(editor.slide_list.list, QtCore.Qt.Key_Right, QtCore.Qt.Key_Home, QtCore.Qt.Key_End, QtCore.Qt.Key_PageDown)
+    assert editor.slide_list.list.currentRow() == -1
+
+
+def test_from_the_slides_to_the_text(editor, qtbot):
+    """A click keeps the keyboard with the slides; a double click, Enter and typing go on in the text"""
+    # GIVEN: The editor in front
+    grid, text_edit = editor.slide_list.list, editor.text_edit
+    editor.activateWindow()
+    qtbot.waitUntil(editor.isActiveWindow)
+
+    # WHEN: A slide is clicked
+    QtTest.QTest.mouseClick(grid.viewport(), QtCore.Qt.LeftButton, pos=_slide_rect(editor, 2).center())
+
+    # THEN: The keyboard is with the slides
+    assert grid.hasFocus()
+
+    # WHEN: Enter is pressed
+    _press(grid, QtCore.Qt.Key_Return)
+
+    # THEN: It is with the text
+    assert text_edit.hasFocus() and text_edit.textCursor().block().text() == 'Three'
+
+    # WHEN: A slide is double-clicked
+    grid.setFocus()
+    QtTest.QTest.mouseDClick(grid.viewport(), QtCore.Qt.LeftButton, pos=_slide_rect(editor, 0).center())
+
+    # THEN: It is with the text of that slide
+    assert text_edit.hasFocus() and text_edit.textCursor().block().text() == 'One'
+
+    # WHEN: Someone goes to the next slide, presses keys that could do harm there, and types
+    grid.setFocus()
+    _press(grid, QtCore.Qt.Key_Right, QtCore.Qt.Key_Space, QtCore.Qt.Key_Delete, QtCore.Qt.Key_Backspace)
+    assert text_edit.toPlainText() == SONG and grid.hasFocus()
+    QtTest.QTest.keyClicks(grid, 'A')
+
+    # THEN: What is typed is at the start of the slide's text
+    assert text_edit.hasFocus() and text_edit.toPlainText() == SONG.replace('Two', 'ATwo')
+
+    # WHEN: That is undone from the slides
+    grid.setFocus()
+    QtTest.QTest.keyClick(grid, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
+
+    # THEN: The song is as it was
+    assert text_edit.toPlainText() == SONG
+
+
+def test_keyboard_stays_when_the_view_changes(current_view, qtbot):
+    # GIVEN: The keyboard with the large slide
+    grid = current_view.slide_list
+    current_view.activateWindow()
+    qtbot.waitUntil(current_view.isActiveWindow)
+    grid.current_list.setFocus()
+
+    # WHEN: The user goes to all slides
+    grid.view_buttons[ALL_SLIDES].click()
+
+    # THEN: It is with those
+    assert grid.list.hasFocus()
+
+
+# ---- Tags ------------------------------------------------------------------------------------------------------------
+
+def test_tags_of_sections(editor):
+    """The slides of songs have the tag of their section, in its colour"""
+    # GIVEN: A song
+    # WHEN: Its slides get their tags
+    tags = [editor.slide_list.list.get_tag(slide.label) for slide in editor._slides]
+
+    # THEN: They are those next to the text
+    assert [text for text, _color in tags] == ['V1', 'V1', 'C1', 'V2']
+    assert tags[0][1] == tags[3][1] == TAG_COLORS[VerseType.Verse] and tags[2][1] == TAG_COLORS[VerseType.Chorus]
+
+
+@pytest.mark.parametrize('align, is_at_top', [(0, False), (1, True), (2, True)])
+def test_tag_is_not_on_the_text(current_view, align, is_at_top):
+    """The tag is at the top left, or at the bottom right with a theme that has its text at the top"""
+    # GIVEN: A theme with the text at the top, in the middle or at the bottom
+    editor, grid = current_view, current_view.slide_list
+    editor._current_theme_data = Theme()
+    editor._current_theme_data.display_vertical_align = align
+    editor.refresh_slides()
+
+    for slide_list in (grid.list, grid.current_list):
+        # WHEN: A slide is drawn, with its tag and without
+        delegate = slide_list.itemDelegate()
+        slide = delegate.slide_rect(slide_list.visualItemRect(slide_list.item(0)))
+        tag = delegate.tag_rect(slide, 'V1')
+        slide_list.get_tag = lambda label: None
+        without = slide_list.viewport().grab(tag).toImage()
+        slide_list.get_tag = editor.slide_tag
+
+        # THEN: It is in the right corner of the slide
+        assert slide_list.viewport().grab(tag).toImage() != without
+        assert slide.contains(tag) and (tag.topLeft() == slide.topLeft()) == is_at_top
+
+
+def test_custom_slides_have_no_tags(settings):
+    # GIVEN: The editor of custom slides
+    widget = CustomEditorWidget()
+
+    # WHEN: A slide would get a tag
+    # THEN: There is none, as there are no sections
+    assert widget.slide_list.list.get_tag('1') is None
+    widget.cleanup()
+    widget.close()
 
 
 # ---- Uppercase -------------------------------------------------------------------------------------------------------

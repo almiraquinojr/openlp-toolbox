@@ -606,3 +606,17 @@ def test_first_size(form):
 
     # THEN: It has the size that the user gave it
     assert form.size() == QtCore.QSize(1000, 700)
+
+
+def test_lines_per_slide_is_saved(form):
+    """The toolbar's menu divides the lyrics, and the verse list gets the splits"""
+    # GIVEN: A song in the interactive editor
+    _set_verses(form, [('v1', 'One\nTwo\nThree'), ('c1', 'Four')])
+    form.on_mode_toggle()
+
+    # WHEN: Two lines per slide is chosen, and the user goes back to the verse list
+    form.lines_per_slide_button.menu().line_actions[2].trigger()
+    form.on_mode_toggle()
+
+    # THEN: The verse is split
+    assert _verses(form) == [('v1', 'One\nTwo\n[--}{--]\nThree'), ('c1', 'Four')]

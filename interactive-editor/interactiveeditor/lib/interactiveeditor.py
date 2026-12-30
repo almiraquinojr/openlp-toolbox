@@ -32,6 +32,7 @@ from openlp.core.common.i18n import translate
 from openlp.plugins.songs.lib import VerseType
 
 from .icons import editor_icon
+from .linesperslide import LinesPerSlideMenu, slide_sizes
 from .lyricsformatting import TAG_TOKEN, insert_tagged_text, tagged_text, uppercase_song
 from .slideeditor import BACKGROUND_PROPERTY, FORCED, OPTIONAL, SlideEditorWidget, SlideSplit, SlideTextEdit, page_part
 from .slidehighlighter import OPTIONAL_SPLIT
@@ -214,6 +215,13 @@ def short_tag(section):
     return '{tag}{num}'.format(tag=VerseType.translated_tag(section.verse_tag).upper(), num=section.verse_num)
 
 
+def section_color(verse_tag):
+    """
+    The colour of a type of section, from OpenLP's tag for it.
+    """
+    return TAG_COLORS.get(VerseType.from_tag(verse_tag), '#009688')
+
+
 class SectionGutter(QtWidgets.QWidget):
     """
     The margin to the left of the lyrics: a coloured bar beside each section and its short tag (V1, C1, ...) at the
@@ -324,7 +332,7 @@ class LyricsTextEdit(SlideTextEdit):
                 section = next((s for s in sections if s.label_block <= number <= s.last_block), None)
                 if not section:
                     continue
-                color = QtGui.QColor(TAG_COLORS.get(VerseType.from_tag(section.verse_tag), '#009688'))
+                color = QtGui.QColor(section_color(section.verse_tag))
                 painter.fillRect(QtCore.QRectF(bar_left, top, GUTTER_BAR_WIDTH, bottom - top), color)
                 if number == section.label_block:
                     painter.setPen(color)
@@ -382,6 +390,8 @@ class InteractiveEditorWidget(SlideEditorWidget):
     text_edit_class = LyricsTextEdit
     highlighter_class = VerseTagHighlighter
     has_sections = True
+    # The menu of the form's toolbar, see create_lines_menu
+    lines_menu = None
 
     def get_content(self):
         """
@@ -396,6 +406,12 @@ class InteractiveEditorWidget(SlideEditorWidget):
         :param paginate: Divides a text that is too long into slides. Without it, each text is one slide.
         """
         return build_slides(self.text_edit.document(), paginate)
+
+    def slide_tag(self, label):
+        """
+        The tag of the slide's section, as next to the lyrics.
+        """
+        return short_tag(Section(None, None, label[0], label[1:])), section_color(label[0])
 
     def slide_at(self, block_number):
         """
@@ -508,6 +524,112 @@ class InteractiveEditorWidget(SlideEditorWidget):
         dotted rule.
         """
         self._insert_split(OPTIONAL_SPLIT)
+
+    def create_lines_menu(self, parent):
+        """
+        Build the menu that divides the lyrics into slides of a number of lines.
+
+        :param parent: The widget that owns the menu
+        :return: The menu
+        """
+        self.lines_menu = LinesPerSlideMenu(parent, self._current_section_name)
+        self.lines_menu.chosen.connect(self.set_lines_per_slide)
+        return self.lines_menu
+
+    def show_editor(self):
+        """
+        Start with the whole song again when another one is edited.
+        """
+        if self.lines_menu:
+            self.lines_menu.reset()
+        super().show_editor()
+
+    def _current_section(self):
+        """
+        The section the cursor is in, or None above the first label.
+        """
+        number = self.text_edit.textCursor().blockNumber()
+        return next((section for section in reversed(find_sections(self.text_edit.document()))
+                     if section.label_block <= number), None)
+
+    def _current_section_name(self):
+        """
+        What the section the cursor is in is called, or None.
+        """
+        section = self._current_section()
+        return self._section_name(section.verse_tag + section.verse_num) if section else None
+
+    def set_lines_per_slide(self, most, only_section=False):
+        """
+        Divide the lyrics into slides again. This replaces the splits there are, also the optional ones, by the empty
+        lines that typing them gives, so they can be edited like any other. The lines of lyrics are not changed. A slide
+        gets the background that its first line had. It is one step for undo.
+
+        :param most: How many lines a slide has at most, or None for all lines of a section
+        :param only_section: Whether to do so only for the section the cursor is in
+        """
+        document = self.text_edit.document()
+        sections = [self._current_section()] if only_section else find_sections(document)
+        # All of this is by line of lyrics, as those stay and the lines between them do not
+        text_cursor = self.text_edit.textCursor()
+        cursor_block, column = text_cursor.block(), text_cursor.positionInBlock()
+        while cursor_block.previous().isValid() and _gap_kind(cursor_block.text()):
+            cursor_block = cursor_block.previous()
+            column = cursor_block.length() - 1
+        cursor_line = self._text_blocks().index(cursor_block.blockNumber()) if not _gap_kind(cursor_block.text()) \
+            else None
+        backgrounds = {number: self._background_at(part.part) for part in self._part_slides() for number in part.blocks}
+        cursor = QtGui.QTextCursor(document)
+        cursor.beginEditBlock()
+        # From the end, so that the numbers of the lines before it stay the same
+        for section in reversed([section for section in sections if section]):
+            blocks = [number for number in range(section.label_block + 1, section.last_block + 1)
+                      if not _gap_kind(document.findBlockByNumber(number).text())]
+            slides = []
+            for size in slide_sizes(len(blocks), most):
+                slides.append(blocks[:size])
+                blocks = blocks[size:]
+            for slide in reversed(slides):
+                for number in reversed(slide):
+                    self._set_line_background(cursor, number, backgrounds.get(slide[0]))
+                    if number != slides[0][0]:
+                        self._set_gap_above(cursor, number, number == slide[0])
+        cursor.endEditBlock()
+        if cursor_line is not None:
+            block = document.findBlockByNumber(self._text_blocks()[cursor_line])
+            text_cursor.setPosition(block.position() + column)
+            self.text_edit.setTextCursor(text_cursor)
+        self.text_edit.setFocus()
+        # Show the slides at once, and not when typing would have paused
+        self._overflow_timer.stop()
+        QtCore.QTimer.singleShot(0, self.refresh_slides)
+
+    def _text_blocks(self):
+        """
+        The numbers of the lines that are lyrics or labels.
+        """
+        document = self.text_edit.document()
+        return [number for number in range(document.blockCount())
+                if not _gap_kind(document.findBlockByNumber(number).text())]
+
+    def _set_gap_above(self, cursor, number, is_split):
+        """
+        Put one empty line above a line of lyrics, or none, as part of a larger edit.
+
+        :param cursor: The cursor of that edit
+        :param number: The number of the line, which has another line of lyrics above it
+        :param is_split: Whether there is to be an empty line
+        """
+        below = self.text_edit.document().findBlockByNumber(number)
+        above = below.previous()
+        while _gap_kind(above.text()):
+            above = above.previous()
+        # Up to the end of the line above the gap, so that the line below keeps its own line break and format
+        cursor.setPosition(above.position() + above.length() - 1)
+        cursor.setPosition(below.position() - 1, QtGui.QTextCursor.MoveMode.KeepAnchor)
+        gap = '\n' if is_split else ''
+        if cursor.selectedText().replace('\u2029', '\n') != gap:
+            cursor.insertText(gap, QtGui.QTextCharFormat())
 
     def set_verses(self, verse_list_widget):
         """
