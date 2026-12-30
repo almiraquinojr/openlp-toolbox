@@ -21,10 +21,21 @@
 """
 The window in which the user says where OBS is.
 """
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 from openlp.core.common.i18n import translate
 from openlp.core.lib.ui import create_button_box
+
+PASSWORD_SETTING = 'service_automation/obs password'
+
+
+def get_password(settings):
+    """
+    The password for OBS. OpenLP's own way of reading fails for one that begins with {.
+
+    :param settings: OpenLP's ``Settings``.
+    """
+    return str(QtCore.QSettings.value(settings, PASSWORD_SETTING, '') or '')
 
 
 class ObsDialog(QtWidgets.QDialog):
@@ -53,7 +64,7 @@ class ObsDialog(QtWidgets.QDialog):
         self.port_spin_box = QtWidgets.QSpinBox(self)
         self.port_spin_box.setRange(1, 65535)
         self.port_spin_box.setValue(settings.value('service_automation/obs port'))
-        self.password_edit = QtWidgets.QLineEdit(settings.value('service_automation/obs password'), self)
+        self.password_edit = QtWidgets.QLineEdit(get_password(settings), self)
         self.password_edit.setEchoMode(QtWidgets.QLineEdit.Password)
         form = QtWidgets.QFormLayout()
         form.addRow(translate('ServiceAutomationPlugin', 'Address:'), self.address_edit)
@@ -76,5 +87,5 @@ class ObsDialog(QtWidgets.QDialog):
         self.settings.setValue('service_automation/use obs', self.use_check_box.isChecked())
         self.settings.setValue('service_automation/obs address', self.address_edit.text().strip() or 'localhost')
         self.settings.setValue('service_automation/obs port', self.port_spin_box.value())
-        self.settings.setValue('service_automation/obs password', self.password_edit.text())
+        self.settings.setValue(PASSWORD_SETTING, self.password_edit.text())
         super().accept()

@@ -42,13 +42,15 @@ ANSWER_SECONDS = 2
 RETRY_SECONDS = 5
 RPC_VERSION = 1
 HELLO, IDENTIFY, IDENTIFIED, EVENT, REQUEST, RESPONSE = 0, 1, 2, 5, 6, 7
-# The events about scene collections and about scenes
-SUBSCRIPTIONS = (1 << 1) | (1 << 2)
+# The events about scene collections, scenes, and recording and streaming
+SUBSCRIPTIONS = (1 << 1) | (1 << 2) | (1 << 6)
 SCENE_EVENTS = {'SceneListChanged', 'SceneNameChanged', 'CurrentSceneCollectionChanged',
                 'CurrentProgramSceneChanged'}
 CLOSED_WRONG_PASSWORD = 4009
 # OBS did already what was asked
-ALREADY = {('StartRecord', 500), ('StopRecord', 501)}
+ALREADY = {('StartRecord', 500), ('StopRecord', 501), ('StartStream', 500), ('StopStream', 501)}
+# The stream ended, or did not begin
+STREAM_STOPPED = 'OBS_WEBSOCKET_OUTPUT_STOPPED'
 NOT_FOUND = 600
 
 
@@ -87,11 +89,14 @@ class ObsClient(QtCore.QObject):
     of OpenLP's windows.
     """
     changed = QtCore.pyqtSignal()
+    # The stream began, or it ended or could not begin. ``is_streaming`` says which.
+    stream_changed = QtCore.pyqtSignal()
     # The number that send() returned, and None or an ObsError
     answered = QtCore.pyqtSignal(int, object)
     # From the thread: the generation of the connection, the state, the scenes and the current one
     _told = QtCore.pyqtSignal(int, str, list, str)
     _answered = QtCore.pyqtSignal(int, int, object)
+    _streamed = QtCore.pyqtSignal(int, bool, bool)
 
     def __init__(self):
         """
@@ -101,11 +106,13 @@ class ObsClient(QtCore.QObject):
         self.state = ObsState.NotSetUp
         self.scenes = []
         self.current_scene = ''
+        self.is_streaming = False
         self._generation = 0
         self._number = 0
         self._link = None
         self._told.connect(self._on_told)
         self._answered.connect(self._on_answered)
+        self._streamed.connect(self._on_streamed)
 
     def start(self, address, port, password):
         """
@@ -130,6 +137,7 @@ class ObsClient(QtCore.QObject):
             self._link.close()
         self._link = None
         self.state, self.scenes, self.current_scene = ObsState.NotSetUp, [], ''
+        self.is_streaming = False
 
     def send(self, request, data=None):
         """
@@ -153,6 +161,9 @@ class ObsClient(QtCore.QObject):
         """
         if generation == self._generation:
             self.state, self.scenes, self.current_scene = state, scenes, current_scene
+            if state != ObsState.Connected:
+                # It is not known. OBS tells it again after connecting.
+                self.is_streaming = False
             self.changed.emit()
 
     def _on_answered(self, generation, number, error):
@@ -161,6 +172,17 @@ class ObsClient(QtCore.QObject):
         """
         if generation == self._generation:
             self.answered.emit(number, error)
+
+    def _on_streamed(self, generation, is_streaming, is_news):
+        """
+        The thread knows whether OBS streams.
+
+        :param is_news: Whether that was not only asked for.
+        """
+        if generation == self._generation:
+            self.is_streaming = is_streaming
+            if is_news or is_streaming:
+                self.stream_changed.emit()
 
 
 class _Link:
@@ -272,10 +294,19 @@ class _Link:
             raise ValueError(f'OBS answered with {operation}')
         self.connected.set()
         await self._ask_scenes()
+        await self._write(REQUEST, {'requestType': 'GetStreamStatus', 'requestId': 'stream'})
         while True:
             operation, data = await self._receive()
             if operation == EVENT and data['eventType'] in SCENE_EVENTS:
                 await self._ask_scenes()
+            elif operation == EVENT and data['eventType'] == 'StreamStateChanged':
+                # OBS tells more, such as that it is starting
+                is_streaming = data['eventData']['outputActive']
+                if is_streaming or data['eventData']['outputState'] == STREAM_STOPPED:
+                    self.client._streamed.emit(self.generation, is_streaming, True)
+            elif operation == RESPONSE and data['requestId'] == 'stream':
+                is_streaming = bool((data.get('responseData') or {}).get('outputActive'))
+                self.client._streamed.emit(self.generation, is_streaming, False)
             elif operation == RESPONSE and data['requestId'] == 'scenes':
                 if data['requestStatus']['result']:
                     answer = data['responseData']

@@ -35,14 +35,16 @@ from serviceautomation import serviceautomationplugin
 from serviceautomation.serviceautomationplugin import ServiceAutomationPlugin, is_supported
 from serviceautomation.lib import countdown as countdowns
 from serviceautomation.lib import runner as runners
-from serviceautomation.lib.actions import START, ItemAction, Kind, get_actions, load_actions, set_actions
+from serviceautomation.lib.actions import START, STOP, ItemAction, Kind, get_actions, load_actions, set_actions
+from serviceautomation.lib.actionsitem import is_actions_item, make_actions_item
 from serviceautomation.lib.automationdialog import AutomationDialog
 from serviceautomation.lib.countdown import Countdown, format_seconds, get_countdown, replace_time
 from serviceautomation.lib.countdowndialog import CountdownDialog
 from serviceautomation.lib.ending import Action, Ending, ensure_ending, get_ending, get_start, set_start
 from serviceautomation.lib.clock import next_moment, show_time
 from serviceautomation.lib.obs import ObsClient, ObsError, ObsState
-from serviceautomation.lib.obsdialog import ObsDialog
+from serviceautomation.lib.obsdialog import ObsDialog, get_password
+from serviceautomation.lib.templates import SETTING, delete_template, load_templates, save_template
 from openlp.core.common.actions import ActionList
 from openlp.core.lib import ItemCapabilities
 from openlp.core.lib.plugin import PluginStatus
@@ -1395,22 +1397,22 @@ def test_useless_countdown_in_a_service_file(data):
     assert Countdown.from_dict(data) is None
 
 
-def test_switching_off_removes_the_buttons(openlp):
-    # GIVEN: The plugin, switched on, with its buttons above the service
+def test_switching_off_removes_the_button(openlp):
+    # GIVEN: The plugin, switched on, with its button above the service
     toolbar = openlp.manager.toolbar
-    assert {'addCountdown', 'openAutomation'} <= set(toolbar.actions)
+    assert 'automationList' in toolbar.actions
 
     # WHEN: It is switched off
     openlp.plugin.toggle_status(PluginStatus.Inactive)
 
-    # THEN: The buttons are gone
-    assert not {'addCountdown', 'openAutomation'} & set(toolbar.actions) and openlp.plugin.countdown_runner is None
+    # THEN: The button is gone
+    assert 'automationList' not in toolbar.actions and openlp.plugin.countdown_runner is None
 
     # WHEN: It is switched on again
     openlp.plugin.toggle_status(PluginStatus.Active)
 
-    # THEN: The buttons are back
-    assert {'addCountdown', 'openAutomation'} <= set(toolbar.actions)
+    # THEN: The button is back
+    assert 'automationList' in toolbar.actions
 
 
 @pytest.mark.parametrize('has_video', [True, False])
@@ -1583,6 +1585,11 @@ class Obs(ObsClient):
         """To the last request"""
         self.answered.emit(len(self.sent), error)
 
+    def streams(self, is_streaming):
+        """It began, or it ended or could not begin"""
+        self.is_streaming = is_streaming
+        self.stream_changed.emit()
+
 
 @pytest.fixture
 def obs(openlp):
@@ -1590,6 +1597,7 @@ def obs(openlp):
     runner = openlp.plugin.action_runner
     runner.obs = Obs()
     runner.obs.answered.connect(runner.on_answered)
+    runner.obs.stream_changed.connect(runner.on_stream_changed)
     runner.obs.is_connected()
     return runner.obs
 
@@ -1696,7 +1704,7 @@ def test_newer_scene_replaces_one_that_failed(openlp, obs):
     assert notice_text(openlp) == 'OBS could not do it\nOBS did not answer'
 
     # WHEN: The next item switches to another scene
-    runner.item_is_live([camera('Slides')])
+    runner.item_is_live([camera('Slides')], is_by_hand=True)
     obs.answer()
 
     # THEN: The notice is only about the recording, and only that is tried again
@@ -1779,6 +1787,7 @@ def test_wrong_actions_in_a_service_file():
     # GIVEN: Data in a service file, of which only the last entry is right
     data = [None, 'x', {}, {'kind': 'later'}, {'kind': Kind.Alert}, {'kind': Kind.Alert, 'value': 5},
             {'kind': Kind.Alert, 'value': ''}, {'kind': Kind.Recording, 'value': 'x'},
+            *({'kind': Kind.Wait, 'value': value} for value in ('0', '-5', '1.5', 'x', '\u00b2', '9' * 5000, 5)),
             {'kind': Kind.Scene, 'value': 'Camera'}]
 
     # WHEN: It is read
@@ -1973,4 +1982,903 @@ def test_setting_up_obs(openlp, qtbot, settings, monkeypatch):
     runner.connect_obs()
 
     # THEN: It does not connect, and still knows the password
-    assert started[1][0] is None and settings.value('service_automation/obs password') == 'secret'
+    assert started[1][0] is None and get_password(settings) == 'secret'
+
+
+@pytest.mark.parametrize('password', ['', 'secret', '{x', '{"a": 5}', '1234', 'a, b', '\u00e9 "'])
+def test_any_password(settings, password):
+    # GIVEN: A password, also one that OpenLP's settings would take for something else
+    # WHEN: It is saved
+    settings.setValue('service_automation/obs password', password)
+    settings.sync()
+
+    # THEN: It is the same when it is read
+    assert get_password(settings) == password
+
+
+STREAM = ItemAction(Kind.Stream, START)
+NOT_ON_AIR = 'OBS is not on air. Look there why.'
+
+
+def is_asking(openlp):
+    return not openlp.plugin.action_runner.stream_notice.isHidden()
+
+
+def test_stream_by_hand_is_confirmed(openlp, obs):
+    # GIVEN: An item that switches the scene and starts the stream
+    set_actions(openlp.items[2], [camera(), STREAM])
+
+    # WHEN: The user makes it live
+    openlp.manager.set_item(2)
+
+    # THEN: The scene is switched, and the stream only starts after a question
+    assert obs.sent == [('SetCurrentProgramScene', 'Camera')] and is_asking(openlp)
+
+    # WHEN: Another item goes live, and the user confirms after that
+    openlp.manager.set_item(1)
+    assert is_asking(openlp)
+    openlp.plugin.action_runner.stream_notice.button.click()
+
+    # THEN: The stream starts
+    assert obs.sent[1:] == [('StartStream',)] and not is_asking(openlp)
+
+
+def test_not_going_on_air(openlp, obs):
+    # GIVEN: The question whether to start the stream
+    set_actions(openlp.items[2], [STREAM])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user closes it
+    openlp.plugin.action_runner.stream_notice.close_button.click()
+
+    # THEN: There is no stream
+    assert not obs.sent and not is_asking(openlp)
+
+
+def test_question_about_the_stream_is_outdated(openlp, obs):
+    # GIVEN: The question whether to start the stream
+    set_actions(openlp.items[2], [STREAM])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user starts it in OBS
+    obs.streams(True)
+
+    # THEN: The question is gone, and does not come back with the item
+    assert not is_asking(openlp)
+    openlp.manager.set_item(2)
+    assert not is_asking(openlp)
+
+
+def test_stream_starts_by_itself(openlp, obs):
+    # GIVEN: An item that starts the stream, after a video and at a time of the day
+    choose(openlp.items[0], Action.Item, openlp.items[2])
+    set_actions(openlp.items[2], [STREAM])
+
+    # WHEN: The video ends
+    play_to_end(openlp)
+    pass_time(openlp)
+
+    # THEN: The stream starts without a question, as nobody may be there
+    assert obs.sent == [('StartStream',)] and not is_asking(openlp)
+
+    # WHEN: It is that time
+    openlp.manager.set_item(1)
+    set_start(openlp.items[2], '09:55')
+    clock = Clock(openlp, '09:54:59')
+    clock.at('09:55:00')
+
+    # THEN: That is the same
+    assert is_live(openlp, openlp.items[2]) and obs.sent == 2 * [('StartStream',)] and not is_asking(openlp)
+
+    # WHEN: The user makes it live after that
+    openlp.manager.set_item(2)
+
+    # THEN: There is a question
+    assert len(obs.sent) == 2 and is_asking(openlp)
+
+
+def test_ending_the_stream(openlp, obs):
+    # GIVEN: An OBS that streams, and an item that ends that
+    obs.streams(True)
+    set_actions(openlp.items[2], [ItemAction(Kind.Stream, STOP)])
+
+    # WHEN: The user makes it live
+    openlp.manager.set_item(2)
+
+    # THEN: The stream ends
+    assert obs.sent == [('StopStream',)] and not is_asking(openlp)
+    obs.answer()
+    obs.streams(False)
+    assert notice_text(openlp) is None
+
+
+@pytest.mark.parametrize('is_told', [True, False])
+def test_stream_that_does_not_start(openlp, obs, is_told):
+    # GIVEN: An OBS that said yes to starting the stream
+    runner = openlp.plugin.action_runner
+    runner.run([STREAM])
+    obs.answer()
+    assert notice_text(openlp) is None and runner.stream_timer.isActive()
+
+    # WHEN: It could not reach the server, or says nothing for a while
+    if is_told:
+        obs.streams(False)
+    else:
+        runner.on_stream_late()
+
+    # THEN: The user knows that nobody is watching
+    assert notice_text(openlp) == NOT_ON_AIR and not runner.stream_timer.isActive()
+
+    # WHEN: The stream starts after all
+    obs.streams(True)
+
+    # THEN: The notice is gone
+    assert notice_text(openlp) is None
+
+
+@pytest.mark.parametrize('is_first', [True, False])
+def test_stream_that_starts(openlp, obs, is_first):
+    # GIVEN: An OBS that was asked to stream
+    runner = openlp.plugin.action_runner
+    runner.run([STREAM])
+
+    # WHEN: It is on air, before or after it answered
+    for step in ([True, False] if is_first else [False, True]):
+        obs.streams(True) if step else obs.answer()
+
+    # THEN: That is all
+    assert notice_text(openlp) is None and not runner.pending and not runner.stream_timer.isActive()
+
+    # WHEN: The stream ends
+    obs.streams(False)
+
+    # THEN: That is no failure of the action
+    assert notice_text(openlp) is None
+
+
+@pytest.mark.parametrize('value, is_streaming, is_asked', [
+    (START, False, True), (START, True, False), (STOP, True, True), (STOP, False, False)])
+@pytest.mark.parametrize('answer', [QtWidgets.QMessageBox.Yes, QtWidgets.QMessageBox.No])
+def test_trying_the_stream_from_the_dialog(openlp, obs, qtbot, monkeypatch, value, is_streaming, is_asked, answer):
+    # GIVEN: The window, with an action that starts or ends the stream
+    questions = []
+
+    def question(*arguments):
+        questions.append(arguments)
+        return answer
+    monkeypatch.setattr(QtWidgets.QMessageBox, 'question', question)
+    obs.streams(is_streaming)
+    set_actions(openlp.items[2], [ItemAction(Kind.Stream, value)])
+    dialog = open_dialog(openlp, qtbot, 2)
+
+    # WHEN: The user tries it
+    dialog.test_button.click()
+
+    # THEN: There is a question when it changes what others see, and No does nothing
+    assert bool(questions) == is_asked
+    assert bool(obs.sent) == (not is_asked or answer == QtWidgets.QMessageBox.Yes)
+
+
+def wait(seconds):
+    return ItemAction(Kind.Wait, str(seconds))
+
+
+@pytest.fixture
+def waits(openlp, obs):
+    """Lets time pass for the actions of the live item, and says what they wait for."""
+    sequence = openlp.plugin.action_runner.sequence
+    time = [100.0]
+    sequence.now = lambda: time[0]
+    notice = openlp.plugin.action_runner.wait_notice
+
+    def passes(seconds):
+        time[0] += seconds
+        if sequence.timer.isActive():
+            sequence.on_tick()
+
+    def text():
+        return None if notice.isHidden() else notice.label.text()
+    return SimpleNamespace(passes=passes, text=text, notice=notice, sequence=sequence)
+
+
+def requests_of(obs):
+    return [' '.join(request) for request in obs.sent]
+
+
+def test_waits_between_actions(openlp, obs, waits):
+    # GIVEN: An item that waits, shows a scene, streams, waits, and shows another scene. It goes live by itself.
+    set_actions(openlp.items[2], [wait(120), camera('Starting Soon'), STREAM, wait(10), camera()])
+    choose(openlp.items[0], Action.Item, openlp.items[2])
+    play_to_end(openlp)
+    pass_time(openlp)
+
+    # THEN: Nothing is done yet, and a notice says what comes
+    assert is_live(openlp, openlp.items[2]) and not obs.sent
+    assert waits.text() == 'In 02:00: Switch OBS scene: Starting Soon'
+
+    # WHEN: Almost all of the first wait is over
+    waits.passes(119.5)
+
+    # THEN: It still waits
+    assert not obs.sent and waits.text().startswith('In 00:01')
+
+    # WHEN: It is over
+    waits.passes(.5)
+
+    # THEN: The scene and the stream follow, and then the next wait
+    assert requests_of(obs) == ['SetCurrentProgramScene Starting Soon', 'StartStream']
+    assert waits.text() == 'In 00:10: Switch OBS scene: Camera'
+
+    # WHEN: That is over too
+    waits.passes(10)
+
+    # THEN: Everything is done
+    assert requests_of(obs)[2:] == ['SetCurrentProgramScene Camera'] and waits.text() is None
+
+
+def test_another_item_ends_the_waiting(openlp, obs, waits):
+    # GIVEN: An item that waits before it switches the scene
+    set_actions(openlp.items[2], [wait(60), camera()])
+    openlp.manager.set_item(2)
+
+    # WHEN: Its slides are chosen, or it is edited
+    openlp.live.add_service_manager_item(openlp.live.service_item, 0)
+    openlp.live.replace_service_manager_item(openlp.items[2])
+
+    # THEN: It still waits
+    assert waits.text() is not None
+
+    # WHEN: Another item goes live
+    openlp.manager.set_item(1)
+    waits.passes(100)
+
+    # THEN: The scene is not switched
+    assert not obs.sent and waits.text() is None
+
+
+def test_showing_the_item_again_begins_again(openlp, obs, waits):
+    # GIVEN: An item that has waited for a while
+    set_actions(openlp.items[2], [wait(60), camera()])
+    openlp.manager.set_item(2)
+    waits.passes(50)
+
+    # WHEN: The user makes it live again
+    openlp.manager.set_item(2)
+
+    # THEN: The wait is as long as before
+    assert waits.text().startswith('In 01:00')
+    waits.passes(50)
+    assert not obs.sent
+
+
+def test_skipping_and_stopping_a_wait(openlp, obs, waits):
+    # GIVEN: An item with two waits
+    set_actions(openlp.items[2], [wait(60), camera(), wait(60), camera('Slides')])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user skips the first one
+    waits.notice.button.click()
+
+    # THEN: What comes after it is done, and the second one begins
+    assert requests_of(obs) == ['SetCurrentProgramScene Camera'] and waits.text().startswith('In 01:00')
+
+    # WHEN: The user closes the notice
+    waits.notice.close_button.click()
+    waits.passes(100)
+
+    # THEN: The rest is not done
+    assert len(obs.sent) == 1 and waits.text() is None
+
+
+def test_question_before_a_stream_that_waits(openlp, obs, waits):
+    # GIVEN: An item that streams after a wait
+    set_actions(openlp.items[2], [wait(60), STREAM, wait(10), camera()])
+
+    # WHEN: The user makes it live
+    openlp.manager.set_item(2)
+
+    # THEN: The question comes at once, while the user is still there
+    question = openlp.plugin.action_runner.stream_notice
+    assert is_asking(openlp) and question.label.text() == 'Go on air after the wait?'
+
+    # WHEN: The user confirms
+    question.button.click()
+
+    # THEN: The stream still waits for its turn
+    assert not obs.sent and not is_asking(openlp)
+    waits.passes(60)
+    assert requests_of(obs) == ['StartStream']
+    waits.passes(10)
+    assert requests_of(obs)[1:] == ['SetCurrentProgramScene Camera']
+
+
+@pytest.mark.parametrize('is_confirmed', [True, False])
+def test_late_answer_to_the_question(openlp, obs, waits, is_confirmed):
+    # GIVEN: An item that streams, waits, and switches the scene
+    set_actions(openlp.items[2], [STREAM, wait(10), camera()])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user does not answer for a while
+    waits.passes(100)
+
+    # THEN: The wait has not begun, as it is about the time on air
+    question = openlp.plugin.action_runner.stream_notice
+    assert not obs.sent and waits.text() is None and question.label.text() == 'Go on air?'
+
+    # WHEN: The user answers
+    (question.button if is_confirmed else question.close_button).click()
+
+    # THEN: The rest goes on, with or without the stream
+    assert requests_of(obs) == (['StartStream'] if is_confirmed else []) and waits.text().startswith('In 00:10')
+    waits.passes(10)
+    assert requests_of(obs)[-1] == 'SetCurrentProgramScene Camera'
+
+
+def test_question_about_a_stream_that_is_not_coming(openlp, obs, waits):
+    # GIVEN: The question about a stream that waits
+    set_actions(openlp.items[2], [wait(60), STREAM])
+    openlp.manager.set_item(2)
+
+    # WHEN: Another item goes live
+    openlp.manager.set_item(1)
+
+    # THEN: The question is gone, and the stream does not start
+    waits.passes(100)
+    assert not is_asking(openlp) and not obs.sent
+
+
+def test_switching_off_ends_the_waiting(openlp, obs, waits):
+    # GIVEN: An item that waits
+    set_actions(openlp.items[2], [wait(60), camera()])
+    openlp.manager.set_item(2)
+
+    # WHEN: The plugin is switched off
+    openlp.plugin.toggle_status(PluginStatus.Inactive)
+
+    # THEN: Nothing happens anymore
+    assert not waits.sequence.timer.isActive() and not waits.sequence.actions
+
+
+def test_wait_with_the_real_clock(openlp, obs, qtbot):
+    # GIVEN: An item that waits for a second, and once more for nothing
+    set_actions(openlp.items[2], [wait(1), camera(), wait(60)])
+
+    # WHEN: It goes live
+    openlp.manager.set_item(2)
+    qtbot.wait(500)
+    assert not obs.sent
+
+    # THEN: The scene is switched after that second, and the last wait does not begin
+    qtbot.waitUntil(lambda: bool(obs.sent), timeout=2000)
+    assert openlp.plugin.action_runner.wait_notice.isHidden()
+
+
+def test_wait_in_the_dialog(openlp, obs, qtbot):
+    # GIVEN: The window, with a scene
+    dialog = open_dialog(openlp, qtbot, 2)
+    dialog.add_menu_actions[Kind.Scene].trigger()
+
+    # WHEN: A wait of 2 minutes and 5 seconds is added, and moved before it
+    dialog.add_menu_actions[Kind.Wait].trigger()
+    assert dialog.chosen.actions[1] == wait(10)
+    dialog.rows[1].minutes_spin_box.setValue(2)
+    dialog.rows[1].seconds_spin_box.setValue(5)
+    assert not dialog.rows[1].move_buttons[1].isEnabled()
+    dialog.rows[1].move_buttons[-1].click()
+
+    # THEN: They are in that order, and the first one can only go down
+    assert dialog.chosen.actions == [wait(125), camera()]
+    assert not dialog.rows[0].move_buttons[-1].isEnabled() and dialog.rows[0].move_buttons[1].isEnabled()
+    assert (dialog.rows[0].minutes_spin_box.value(), dialog.rows[0].seconds_spin_box.value()) == (2, 5)
+
+    # WHEN: Another wait stays without a time
+    dialog.add_menu_actions[Kind.Wait].trigger()
+    dialog.rows[2].seconds_spin_box.setValue(0)
+    dialog.accept()
+
+    # THEN: It is not kept
+    assert get_actions(openlp.items[2]) == [wait(125), camera()]
+
+
+def test_trying_actions_with_waits(openlp, obs, waits, qtbot):
+    # GIVEN: A live item that waits, and the window of another one with a long wait
+    set_actions(openlp.items[1], [wait(60), camera('Slides')])
+    openlp.manager.set_item(1)
+    set_actions(openlp.items[2], [wait(600), camera()])
+    dialog = open_dialog(openlp, qtbot, 2)
+
+    # WHEN: The user tries the actions
+    dialog.test_button.click()
+
+    # THEN: The wait is short, and the window shows it
+    assert dialog.test_label.text() == 'In 00:02: Switch OBS scene: Camera'
+
+    # WHEN: The window is closed
+    dialog.reject()
+
+    # THEN: That ends the try, but not the actions of the live item
+    assert openlp.plugin.action_runner.test_sequence.left() is None and not obs.sent
+    assert waits.text().startswith('In 01:00')
+
+
+@pytest.fixture
+def lights(openlp):
+    """An item that only does actions, after the slides."""
+    item = make_actions_item('Lights')
+    set_actions(item, [camera()])
+    openlp.manager.service_items.insert(2, {'service_item': item, 'order': 3, 'expanded': False, 'selected': False})
+    openlp.manager.repaint_service_list(0, -1)
+    openlp.items.insert(2, item)
+    return item
+
+
+def row_text(openlp, position):
+    return openlp.manager.service_manager_list.topLevelItem(position).text(0)
+
+
+def run_waits(openlp, item):
+    """The time of an item that is doing its actions, which only passes when a test says so"""
+    run = openlp.plugin.action_runner.item_runs[item.unique_identifier]
+    end = run.sequence.end
+
+    def passes():
+        run.sequence.now = lambda: end + 1000
+        run.sequence.on_tick()
+    return run, passes
+
+
+@pytest.mark.parametrize('way', ['menu', 'position', 'identifier', 'next', 'double click'])
+def test_actions_item_does_not_go_live(openlp, obs, lights, way):
+    # GIVEN: Slides that are live, before an item that only does actions
+    manager = openlp.manager
+    manager.set_item(1)
+    live_item = openlp.live.service_item
+
+    # WHEN: That item is chosen, in one of the ways that OpenLP and its remote have
+    if way in ('menu', 'double click'):
+        manager.repaint_service_list(2, -1)
+    {'menu': manager.make_live_action.trigger, 'position': lambda: manager.set_item(2), 'next': manager.next_item,
+     'identifier': lambda: manager.set_item_by_uuid(lights.unique_identifier),
+     'double click': manager.on_double_click_live}[way]()
+
+    # THEN: It does its actions, and the slides are still live
+    assert requests_of(obs) == ['SetCurrentProgramScene Camera'] and openlp.live.service_item is live_item
+
+    # WHEN: The user goes to the next item
+    manager.next_item()
+
+    # THEN: That is the one after it
+    assert is_live(openlp, openlp.items[3])
+
+
+def test_actions_item_is_not_previewed(openlp, lights):
+    # GIVEN: An item that only does actions, and slides
+    preview = openlp.registry.get('preview_controller').add_service_manager_item
+    preview.reset_mock()
+
+    # WHEN: Both are previewed
+    openlp.manager.repaint_service_list(2, -1)
+    openlp.manager.make_preview()
+    assert not preview.called
+    openlp.manager.repaint_service_list(1, -1)
+    openlp.manager.make_preview()
+
+    # THEN: Only the slides are shown
+    preview.assert_called_once()
+
+
+def test_actions_item_goes_on_when_another_goes_live(openlp, obs, lights):
+    # GIVEN: An item that waits, while slides are live
+    set_actions(lights, [wait(60), camera()])
+    openlp.manager.set_item(1)
+    openlp.manager.set_item(2)
+    run, passes = run_waits(openlp, lights)
+
+    # THEN: The list and a notice show that
+    assert row_text(openlp, 2) == 'Lights  \u2022 running...'
+    assert not run.notice.isHidden() and run.notice.label.text().startswith('In 01:00')
+
+    # WHEN: Another item goes live, and the wait is over
+    openlp.manager.set_item(3)
+    assert not obs.sent
+    passes()
+
+    # THEN: It has done the rest, and the other item is live
+    assert requests_of(obs) == ['SetCurrentProgramScene Camera'] and is_live(openlp, openlp.items[3])
+    assert row_text(openlp, 2) == 'Lights  \u2022 2 actions' and not openlp.plugin.action_runner.item_runs
+
+
+def test_two_actions_items_at_once(openlp, obs, lights):
+    # GIVEN: Two items that wait
+    other = make_actions_item('Other')
+    openlp.manager.add_service_item(other)
+    set_actions(lights, [wait(60), camera()])
+    set_actions(other, [wait(60), camera('Slides')])
+    openlp.manager.set_item(2)
+    openlp.manager.set_item(5)
+
+    # WHEN: The user stops one, and the other goes on
+    openlp.plugin.action_runner.item_runs[lights.unique_identifier].notice.close_button.click()
+    run_waits(openlp, other)[1]()
+
+    # THEN: Only that one has done its actions
+    assert requests_of(obs) == ['SetCurrentProgramScene Slides']
+
+
+def test_running_an_actions_item_again(openlp, obs, lights):
+    # GIVEN: An item that waits after its first action
+    set_actions(lights, [camera(), wait(60), camera('Slides')])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user runs it again
+    openlp.manager.set_item(2)
+
+    # THEN: It began again, and does the rest once
+    assert len(obs.sent) == 2 and len(openlp.plugin.action_runner.item_runs) == 1
+    run_waits(openlp, lights)[1]()
+    assert len(obs.sent) == 3
+
+
+def test_removing_a_running_actions_item(openlp, obs, lights):
+    # GIVEN: An item that waits
+    set_actions(lights, [wait(60), camera()])
+    openlp.manager.set_item(2)
+
+    # WHEN: Other items are moved
+    openlp.manager.repaint_service_list(0, -1)
+    assert openlp.plugin.action_runner.item_runs
+
+    # AND: It is deleted from the service
+    openlp.manager.repaint_service_list(2, -1)
+    openlp.manager.delete_item()
+
+    # THEN: It does not do the rest
+    assert not openlp.plugin.action_runner.item_runs and not obs.sent
+
+
+@pytest.mark.parametrize('action, position', [(Action.Next, 3), (Action.Item, 1), (Action.Nothing, None)])
+def test_after_the_actions(openlp, obs, lights, qtbot, action, position):
+    # GIVEN: An item that goes on when its actions are done
+    choose(lights, action, openlp.items[1] if action == Action.Item else None)
+
+    # WHEN: It is run
+    openlp.manager.set_item(2)
+
+    # THEN: The chosen item is live
+    if position is None:
+        assert openlp.live.service_item is None
+    else:
+        assert is_live(openlp, openlp.items[position])
+
+
+def test_actions_items_in_a_circle(openlp, obs, lights):
+    # GIVEN: An item that goes to another one, which goes back to it
+    other = make_actions_item('Other')
+    openlp.manager.add_service_item(other)
+    choose(lights, Action.Item, other)
+    choose(other, Action.Item, lights)
+
+    # WHEN: It is run
+    openlp.manager.set_item(2)
+
+    # THEN: That ends
+    assert len(obs.sent) == 1 and not openlp.plugin.action_runner.item_runs
+
+
+def test_slides_go_on_to_an_actions_item_once(openlp, obs, lights):
+    # GIVEN: Slides that go to the next item, which only does actions
+    choose(openlp.items[1], Action.Next, seconds=1)
+    openlp.manager.set_item(1)
+    openlp.live.go_to(2)
+
+    # WHEN: They end
+    pass_time(openlp)
+    assert len(obs.sent) == 1
+
+    # THEN: That does not happen again while they are still at their end
+    openlp.live.output_has_changed()
+    openlp.live.set_hide_mode(HideMode.Blank)
+    openlp.live.set_hide_mode(None)
+    assert not openlp.plugin.advancer.timer.isActive()
+
+    # WHEN: They go live again, and end
+    openlp.manager.set_item(1)
+    openlp.live.go_to(2)
+    pass_time(openlp)
+
+    # THEN: The actions are done again
+    assert len(obs.sent) == 2
+
+
+def test_actions_item_at_a_time(openlp, obs, lights):
+    # GIVEN: An item that streams at 09:55, while slides are live
+    set_actions(lights, [STREAM])
+    set_start(lights, '09:55')
+    openlp.manager.set_item(1)
+    clock = Clock(openlp, '09:54:59')
+
+    # WHEN: It is that time
+    clock.at('09:55:00')
+
+    # THEN: The stream starts without a question, once, and the slides are still live
+    clock.at('09:55:01')
+    assert requests_of(obs) == ['StartStream'] and is_live(openlp, openlp.items[1]) and not is_asking(openlp)
+
+
+def test_question_of_an_actions_item(openlp, obs, lights):
+    # GIVEN: An item that streams after a wait
+    set_actions(lights, [wait(60), STREAM, camera()])
+    question = openlp.plugin.action_runner.stream_notice
+
+    # WHEN: The user runs it, and another item goes live
+    openlp.manager.set_item(2)
+    openlp.manager.set_item(1)
+
+    # THEN: The question stays, as the stream is still coming
+    assert is_asking(openlp) and question.label.text() == 'Go on air after the wait?'
+
+    # WHEN: The user confirms, and the wait is over
+    question.button.click()
+    assert not obs.sent and not is_asking(openlp)
+    run_waits(openlp, lights)[1]()
+
+    # THEN: The stream starts
+    assert requests_of(obs) == ['StartStream', 'SetCurrentProgramScene Camera']
+
+
+def test_stopping_an_actions_item_ends_its_question(openlp, obs, lights):
+    # GIVEN: An item that streams after a wait
+    set_actions(lights, [wait(60), STREAM])
+    openlp.manager.set_item(2)
+
+    # WHEN: The user stops it
+    openlp.plugin.action_runner.item_runs[lights.unique_identifier].notice.close_button.click()
+
+    # THEN: There is no question anymore
+    assert not is_asking(openlp)
+
+
+def test_actions_item_in_a_service_file(openlp, lights):
+    # GIVEN: An item that only does actions
+    # WHEN: It is saved in a service file, and loaded again
+    data = json.loads(json.dumps(lights.get_service_repr(True)))
+    loaded = ServiceItem()
+    loaded.set_from_service({'serviceitem': data}, version=3)
+
+    # THEN: It is the same, and an empty custom slide for an OpenLP without the plugin
+    assert is_actions_item(loaded) and get_actions(loaded) == [camera()] and loaded.title == 'Lights'
+    assert loaded.name == 'custom' and loaded.slides[0]['text'].strip() == ''
+    assert not is_actions_item(openlp.items[1])
+
+    # WHEN: The file has something else there
+    data['header']['auto_actions_item'] = 'yes'
+    loaded.set_from_service({'serviceitem': data}, version=3)
+
+    # THEN: It is an ordinary item
+    assert not is_actions_item(loaded)
+
+
+def test_menu_of_an_actions_item(openlp, lights):
+    # GIVEN: OpenLP's menu
+    manager = openlp.manager
+    go_live = manager.make_live_action.text()
+
+    # WHEN: It opens for an item that only does actions
+    manager.repaint_service_list(2, -1)
+    manager.menu.aboutToShow.emit()
+
+    # THEN: It only has what makes sense for that
+    assert manager.make_live_action.text() == '&Run Actions' and not manager.preview_action.isVisible()
+    assert not manager.create_custom_action.isVisible() and openlp.plugin.service_list.action.isVisible()
+
+    # WHEN: It closes, and opens for another item
+    manager.menu.aboutToHide.emit()
+    assert manager.make_live_action.text() == go_live
+    manager.repaint_service_list(1, -1)
+    manager.menu.aboutToShow.emit()
+
+    # THEN: It is OpenLP's own again
+    assert manager.make_live_action.text() == go_live and manager.preview_action.isVisible()
+
+
+def test_list_in_the_toolbar(openlp):
+    # GIVEN: The button above the service
+    service_list, toolbar = openlp.plugin.service_list, openlp.manager.toolbar
+
+    # THEN: It opens a list with everything
+    button = toolbar.widgetForAction(service_list.list_action)
+    assert button.popupMode() == QtWidgets.QToolButton.InstantPopup
+    assert [action for action in service_list.list_action.menu().actions() if not action.isSeparator()] == [
+        service_list.add_action, service_list.add_actions_action, service_list.templates_menu.menuAction(),
+        service_list.open_action]
+
+
+def test_adding_an_actions_item(openlp, obs, monkeypatch):
+    # GIVEN: The window for a new item
+    manager = openlp.manager
+
+    def answer(dialog):
+        assert dialog.position == 4 and not dialog.name_edit.isHidden()
+        assert [step.title_label.text() for step in (dialog.start_step, dialog.actions_step, dialog.end_step)] == [
+            'Runs', 'What it does', 'When everything is done']
+        dialog.name_edit.setText('Go on air')
+        dialog.add_menu_actions[Kind.Scene].trigger()
+        assert dialog.item_list.item(4).text() == '5. Go on air'
+        choose_end(dialog, Action.Item, openlp.items[1])
+        assert dialog.seconds_spin_box.isHidden()
+        # The names of others are not to be changed here
+        dialog.item_list.setCurrentRow(1)
+        assert dialog.name_edit.isHidden() and dialog.start_step.title_label.text() == 'Starts'
+        dialog.item_list.setCurrentRow(4)
+        assert dialog.name_edit.text() == 'Go on air'
+        dialog.accept() if is_ok else dialog.reject()
+        return is_ok
+    monkeypatch.setattr(AutomationDialog, 'exec', answer)
+
+    # WHEN: The user cancels it
+    is_ok = False
+    openlp.plugin.service_list.add_actions_action.trigger()
+
+    # THEN: There is no new item
+    assert len(manager.service_items) == 4
+
+    # WHEN: The user chooses OK
+    is_ok = True
+    openlp.plugin.service_list.add_actions_action.trigger()
+
+    # THEN: It is in the service, without slides to choose from
+    item = manager.service_items[4]['service_item']
+    assert is_actions_item(item) and get_actions(item) == [camera()]
+    assert row_text(openlp, 4) == 'Go on air  \u2022 1 action  \u2192 2. Slides'
+    assert manager.service_manager_list.topLevelItem(4).childCount() == 0
+
+
+def test_renaming_an_actions_item(openlp, lights, qtbot):
+    # GIVEN: The window of an item that only does actions
+    dialog = open_dialog(openlp, qtbot, 2)
+    assert dialog.name_edit.text() == 'Lights' and not dialog.has_changed()
+
+    # WHEN: The user gives it no name
+    dialog.name_edit.setText(' ')
+    dialog.accept()
+
+    # THEN: It gets one, as it could not be found in the service otherwise
+    assert dialog.has_changed() and lights.title == 'Actions'
+
+
+def test_switching_off_with_an_actions_item(openlp, obs, lights):
+    # GIVEN: An item that waits
+    set_actions(lights, [wait(60), camera()])
+    openlp.manager.set_item(2)
+
+    # WHEN: The plugin is switched off
+    runner = openlp.plugin.action_runner
+    openlp.plugin.toggle_status(PluginStatus.Inactive)
+
+    # THEN: It stops, and OpenLP makes items live by itself again
+    assert not runner.item_runs
+    assert not {'make_live', 'make_preview'} & set(vars(openlp.manager))
+
+
+def entries(menu):
+    menu.aboutToShow.emit()
+    return {action.text(): action for action in menu.actions() if not action.isSeparator()}
+
+
+def test_templates_in_the_settings(settings):
+    # GIVEN: No templates
+    assert load_templates(settings) == {}
+
+    # WHEN: Some are saved, one of them twice, and one is deleted
+    save_template(settings, 'b', [camera()])
+    save_template(settings, 'A', [wait(5), camera()])
+    save_template(settings, 'b', [camera('Slides')])
+    save_template(settings, 'c', [camera()])
+    delete_template(settings, 'c')
+
+    # THEN: The others are there, in the order of their names, also after a restart
+    settings.sync()
+    settings = type(settings)()
+    assert list(load_templates(settings).items()) == [('A', [wait(5), camera()]), ('b', [camera('Slides')])]
+
+
+@pytest.mark.parametrize('text', ['x', '[]', '5', '{x', '{"a": 5}', '{"templates": 5}', '{"templates": [5]}',
+                                  '{"templates": [{"name": "a", "actions": [{"kind": "later"}]}]}'])
+def test_wrong_templates_in_the_settings(settings, text):
+    # GIVEN: Something else in the settings
+    settings.setValue(SETTING, text)
+
+    # WHEN: It is read
+    # THEN: There are no templates
+    assert load_templates(settings) == {}
+
+
+def test_saving_and_using_a_template(openlp, obs, settings, qtbot, monkeypatch):
+    # GIVEN: The window for an item without actions
+    names = []
+    monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *arguments, text: (names.pop(0), True))
+    dialog = open_dialog(openlp, qtbot, 2)
+    assert not entries(dialog.templates_menu)['&Save as Template...'].isEnabled()
+
+    # WHEN: It gets actions, which are saved as a template without choosing OK
+    dialog.add_menu_actions[Kind.Scene].trigger()
+    names.append(' Sing & pray ')
+    entries(dialog.templates_menu)['&Save as Template...'].trigger()
+    dialog.reject()
+
+    # THEN: The template is there, and the item has not changed
+    assert load_templates(settings) == {'Sing & pray': [camera()]} and not get_actions(openlp.items[2])
+
+    # WHEN: Another item has an action, and gets those of the template
+    set_actions(openlp.items[1], [wait(5)])
+    dialog = open_dialog(openlp, qtbot, 1)
+    entries(dialog.templates_menu)['Sing && pray'].trigger()
+    assert len(dialog.rows) == 2
+    dialog.rows[1].editor.setEditText('Slides')
+    dialog.accept()
+
+    # THEN: They are after its own, and changing them there leaves the template alone
+    assert get_actions(openlp.items[1]) == [wait(5), camera('Slides')]
+    assert load_templates(settings) == {'Sing & pray': [camera()]}
+
+
+@pytest.mark.parametrize('answer', [QtWidgets.QMessageBox.Yes, QtWidgets.QMessageBox.No])
+def test_replacing_and_deleting_a_template(openlp, obs, settings, qtbot, monkeypatch, answer):
+    # GIVEN: A template, and an item with other actions
+    is_yes = answer == QtWidgets.QMessageBox.Yes
+    save_template(settings, 'Scene', [camera()])
+    set_actions(openlp.items[2], [camera('Slides')])
+    monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *arguments, text: ('Scene', True))
+    monkeypatch.setattr(QtWidgets.QMessageBox, 'question', lambda *arguments: answer)
+    dialog = open_dialog(openlp, qtbot, 2)
+
+    # WHEN: The user saves them with the same name
+    entries(dialog.templates_menu)['&Save as Template...'].trigger()
+
+    # THEN: It is replaced if the user says so
+    assert load_templates(settings) == {'Scene': [camera('Slides' if is_yes else 'Camera')]}
+
+    # WHEN: The user deletes it
+    dialog.templates_menu.aboutToShow.emit()
+    delete_menu = next(action.menu() for action in dialog.templates_menu.actions() if action.menu())
+    delete_menu.actions()[0].trigger()
+
+    # THEN: That is the same
+    assert bool(load_templates(settings)) != is_yes
+
+
+def test_new_actions_item_gets_the_name_of_the_template(openlp, settings, qtbot):
+    # GIVEN: A template, and the window for a new item
+    save_template(settings, 'Go on air', [STREAM])
+    item = make_actions_item('Actions')
+    dialog = open_dialog(openlp, qtbot, 4, items=[*openlp.items, item])
+
+    # WHEN: The template is chosen
+    entries(dialog.templates_menu)['Go on air'].trigger()
+
+    # THEN: The item has its name
+    assert dialog.name_edit.text() == 'Go on air'
+
+    # WHEN: The user gives it another one, and chooses the template again
+    dialog.name_edit.setText('Mine')
+    entries(dialog.templates_menu)['Go on air'].trigger()
+
+    # THEN: It keeps that
+    assert dialog.name_edit.text() == 'Mine' and len(dialog.rows) == 2
+
+
+def test_adding_an_item_from_a_template(openlp, settings):
+    # GIVEN: The list in the toolbar, without templates
+    service_list = openlp.plugin.service_list
+    service_list.list.aboutToShow.emit()
+    assert not service_list.templates_menu.isEnabled()
+
+    # WHEN: There is one, and it is chosen
+    save_template(settings, 'Go on air', [STREAM, wait(5), camera()])
+    service_list.list.aboutToShow.emit()
+    service_list.templates_menu.actions()[0].trigger()
+
+    # THEN: The service has an item with its name and actions
+    item = openlp.manager.service_items[4]['service_item']
+    assert is_actions_item(item) and get_actions(item) == [STREAM, wait(5), camera()]
+    assert row_text(openlp, 4) == 'Go on air  \u2022 3 actions'

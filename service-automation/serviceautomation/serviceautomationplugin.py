@@ -48,6 +48,7 @@ from .lib.obs import DEFAULT_PORT
 from .lib.runner import ActionRunner
 from .lib.schedule import Scheduler
 from .lib.servicelist import ServiceList
+from .lib.templates import SETTING as TEMPLATES_SETTING
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +64,8 @@ Settings.extend_default_settings({
     'service_automation/use obs': False,
     'service_automation/obs address': 'localhost',
     'service_automation/obs port': DEFAULT_PORT,
-    'service_automation/obs password': ''
+    'service_automation/obs password': '',
+    TEMPLATES_SETTING: {}
 })
 
 

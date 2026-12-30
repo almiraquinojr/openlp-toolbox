@@ -28,6 +28,8 @@ from openlp.core.lib.serviceitem import ServiceItem
 
 from .actions import KEY as ACTIONS_KEY
 from .actions import get_actions, load_actions, set_actions
+from .actionsitem import KEY as ACTIONS_ITEM_KEY
+from .actionsitem import is_actions_item, mark_actions_item
 from .clock import is_time
 from .countdown import KEY as COUNTDOWN_KEY
 from .countdown import Countdown, get_countdown, set_countdown, use_own_theme
@@ -53,6 +55,8 @@ class Action:
 
 
 MEDIA_ACTIONS = [Action.Nothing, Action.Next, Action.Item, Action.Again]
+# For an item that only does actions, when those are done
+ACTIONS_ITEM_ACTIONS = [Action.Nothing, Action.Next, Action.Item]
 SLIDE_ACTIONS = [Action.Nothing, Action.Next, Action.Item, Action.Blank, Action.Theme]
 
 
@@ -101,6 +105,8 @@ def actions_for(item):
 
     :param item: The ``ServiceItem``.
     """
+    if is_actions_item(item):
+        return ACTIONS_ITEM_ACTIONS
     if item.is_media():
         return MEDIA_ACTIONS
     if item.is_text() or item.is_image():
@@ -112,7 +118,7 @@ def has_own_end(item):
     """
     Whether an item ends by itself. Others end when their last slide was shown long enough.
     """
-    return item.is_media() or get_countdown(item) is not None
+    return item.is_media() or is_actions_item(item) or get_countdown(item) is not None
 
 
 def get_ending(item):
@@ -165,6 +171,8 @@ def keep_in_service_files():
             data['header'][START_KEY] = get_start(self)
         if get_actions(self):
             data['header'][ACTIONS_KEY] = [action.to_dict() for action in get_actions(self)]
+        if is_actions_item(self):
+            data['header'][ACTIONS_ITEM_KEY] = True
         if get_countdown(self) is not None:
             data['header'][COUNTDOWN_KEY] = get_countdown(self).to_dict()
         return data
@@ -176,6 +184,7 @@ def keep_in_service_files():
         set_start(self, header.get(START_KEY))
         set_actions(self, load_actions(header.get(ACTIONS_KEY)))
         if self.is_text():
+            mark_actions_item(self, header.get(ACTIONS_ITEM_KEY))
             set_countdown(self, Countdown.from_dict(header.get(COUNTDOWN_KEY)))
             if get_countdown(self) is not None:
                 use_own_theme(self)

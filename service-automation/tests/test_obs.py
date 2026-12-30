@@ -41,6 +41,7 @@ class FakeObs:
         self.scenes = ['Bottom', 'Top']
         self.asked = []
         self.is_silent = False
+        self.is_streaming = False
         # What it answers to a request: the code for one that failed
         self.codes = {}
         self.sockets = set()
@@ -61,8 +62,8 @@ class FakeObs:
         self.loop.call_soon_threadsafe(self.stopped.set)
         self.thread.join(5)
 
-    def send_event(self, name):
-        message = json.dumps({'op': 5, 'd': {'eventType': name, 'eventIntent': 4, 'eventData': {}}})
+    def send_event(self, name, **data):
+        message = json.dumps({'op': 5, 'd': {'eventType': name, 'eventIntent': 4, 'eventData': data}})
         for socket in self.sockets:
             asyncio.run_coroutine_threadsafe(socket.send(message), self.loop).result(5)
 
@@ -88,6 +89,8 @@ class FakeObs:
         if name == 'GetSceneList':
             answer['responseData'] = {'currentProgramSceneName': 'Top', 'scenes': [
                 {'sceneName': scene, 'sceneIndex': index} for index, scene in enumerate(self.scenes)]}
+        elif name == 'GetStreamStatus':
+            answer['responseData'] = {'outputActive': self.is_streaming}
         else:
             self.asked.append((name, data))
             if self.is_silent:
@@ -168,6 +171,7 @@ def test_requests(server, client, qtbot):
 
 @pytest.mark.parametrize('request_type, code, error', [
     ('SetCurrentProgramScene', 600, ObsError.NoScene), ('StartRecord', 500, None), ('StopRecord', 501, None),
+    ('StartStream', 500, None), ('StopStream', 501, None),
     ('StopRecord', 500, ObsError.Refused), ('StartRecord', 700, ObsError.Refused)])
 def test_what_obs_does_not_do(server, client, qtbot, request_type, code, error):
     # GIVEN: An OBS that does not do something
@@ -187,6 +191,33 @@ def test_obs_that_does_not_answer(server, client, qtbot):
     # WHEN: Something is asked
     # THEN: The plugin does not wait forever
     assert ask(qtbot, client, 'StartRecord') == ObsError.NoAnswer
+
+
+def test_stream(server, client, qtbot):
+    # GIVEN: An OBS that streams already
+    server.is_streaming = True
+    changes = []
+    client.stream_changed.connect(lambda: changes.append(client.is_streaming))
+
+    # WHEN: The plugin connects
+    connect(qtbot, client, server)
+
+    # THEN: It knows that
+    qtbot.waitUntil(lambda: client.is_streaming, timeout=2000)
+
+    # WHEN: The stream ends, and begins again
+    for state, is_active in (('STOPPING', False), ('STOPPED', False), ('STARTING', False), ('STARTED', True)):
+        server.send_event('StreamStateChanged', outputActive=is_active, outputState=f'OBS_WEBSOCKET_OUTPUT_{state}')
+
+    # THEN: The plugin only tells what matters
+    qtbot.waitUntil(lambda: len(changes) == 3, timeout=2000)
+    assert changes == [True, False, True]
+
+    # WHEN: The connection ends
+    client.stop()
+
+    # THEN: It is not known anymore
+    assert not client.is_streaming
 
 
 def test_wrong_password(server, client, qtbot):

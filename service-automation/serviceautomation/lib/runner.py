@@ -22,7 +22,9 @@
 Does the actions of the items that go live, and tells the user above the service when one did not work.
 """
 import logging
+import math
 import threading
+import time
 
 import requests
 from PyQt5 import QtCore
@@ -31,14 +33,50 @@ from openlp.core.common.i18n import translate
 from openlp.core.common.mixins import RegistryProperties
 from openlp.core.common.registry import Registry
 
-from .actions import START, Kind
+from .actions import START, STOP, ItemAction, Kind, describe, get_actions
+from .countdown import format_seconds
 from .notice import NoticeBar
 from .obs import ObsClient, ObsError, ObsState
+from .obsdialog import get_password
+from .sequence import Sequence, starts_stream
 
 log = logging.getLogger(__name__)
 
 WEB_SECONDS = 5
+# How long OBS gets to be on air, which takes it longer than an answer
+STREAM_SECONDS = 20
+# Nobody wants to wait for minutes to see whether actions work
+TEST_SECONDS = 2
+# Items that go to each other in a circle would never let OpenLP do anything else
+MIN_SECONDS_AGAIN = 1
 WEB_SCHEMES = ('http://', 'https://')
+REQUESTS = {(Kind.Recording, START): 'StartRecord', (Kind.Recording, STOP): 'StopRecord',
+            (Kind.Stream, START): 'StartStream', (Kind.Stream, STOP): 'StopStream'}
+
+
+class ItemRun:
+    """
+    An item of the service that is doing its actions.
+    """
+    def __init__(self, item, sequence, notice):
+        """
+        :param item: The ``ServiceItem``.
+        :param sequence: The ``Sequence`` that does them.
+        :param notice: The ``NoticeBar`` about its waits.
+        """
+        self.item = item
+        self.sequence = sequence
+        self.notice = notice
+
+
+def wait_text(sequence):
+    """
+    What a ``Sequence`` waits for, or an empty text.
+    """
+    if sequence.left() is None:
+        return ''
+    return translate('ServiceAutomationPlugin', 'In {time}: {action}').format(
+        time=format_seconds(sequence.left()), action=describe(sequence.next_action()))
 
 
 class ActionRunner(QtCore.QObject, RegistryProperties):
@@ -47,6 +85,10 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
     """
     # What to tell the user, when an action did not work
     failed = QtCore.pyqtSignal(str)
+    # An item that only does actions has done them
+    item_done = QtCore.pyqtSignal(object)
+    # Other items than before are doing their actions
+    runs_changed = QtCore.pyqtSignal()
     # From the thread of a web address: the number of the action, and whether it worked
     _called = QtCore.pyqtSignal(int, bool)
 
@@ -57,7 +99,12 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         super().__init__()
         self.obs = ObsClient()
         self.obs.answered.connect(self.on_answered)
+        self.obs.stream_changed.connect(self.on_stream_changed)
         self._called.connect(self.on_called)
+        self.stream_timer = QtCore.QTimer(self)
+        self.stream_timer.setSingleShot(True)
+        self.stream_timer.setInterval(STREAM_SECONDS * 1000)
+        self.stream_timer.timeout.connect(self.on_stream_late)
         # The actions of which it is not known yet whether they worked
         self.pending = {}
         self.web_number = 0
@@ -65,24 +112,53 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         self.latest = {}
         # What did not work, and can be tried again
         self.failures = {}
+        self.sequence = Sequence(lambda action: self.run([action]), self)
+        self.sequence.changed.connect(self.show_sequence)
+        # Each ItemRun, by the identifier of its item. Those go on when another item goes live.
+        self.item_runs = {}
+        self.started = {}
+        # For trying actions, which leaves those of the live item alone
+        self.test_sequence = Sequence(lambda action: self.run([action]), self)
         self.notice = None
+        self.stream_notice = None
+        self.wait_notice = None
 
     def start(self):
         """
-        Connect with OBS if the user set that up, and add the notice above the service.
+        Connect with OBS if the user set that up, and add the notices above the service.
         """
         self.notice = NoticeBar(self.service_manager, translate('ServiceAutomationPlugin', 'Try Again'), self.try_again,
                                 self.dismiss)
+        self.stream_notice = NoticeBar(self.service_manager, translate('ServiceAutomationPlugin', 'Start Stream'),
+                                       self.on_stream_confirmed, self.close_question)
+        self.wait_notice = self.make_wait_notice(self.sequence, lambda: self.stop_sequence(self.sequence))
         self.connect_obs()
 
     def stop(self):
         """
-        Disconnect, and take the notice away.
+        Disconnect, and take the notices away.
         """
+        for name in list(self.item_runs):
+            self.stop_item(name)
+        self.sequence.stop()
+        self.test_sequence.stop()
         self.obs.stop()
+        self.stream_timer.stop()
         self.pending.clear()
-        self.notice.remove()
-        self.notice = None
+        for notice in (self.notice, self.stream_notice, self.wait_notice):
+            notice.remove()
+        self.notice = self.stream_notice = self.wait_notice = None
+
+    def make_wait_notice(self, sequence, on_close):
+        """
+        :param sequence: The ``Sequence`` that it is about.
+        :param on_close: Called when the user does not want the rest to be done.
+        :return: The ``NoticeBar``.
+        """
+        notice = NoticeBar(self.service_manager, translate('ServiceAutomationPlugin', 'Skip Wait'), sequence.skip,
+                           on_close)
+        notice.close_button.setToolTip(translate('ServiceAutomationPlugin', 'Do not do the rest'))
+        return notice
 
     def connect_obs(self):
         """
@@ -91,19 +167,161 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         settings = self.settings
         self.obs.start(settings.value('service_automation/obs address') if
                        settings.value('service_automation/use obs') else None,
-                       settings.value('service_automation/obs port'), settings.value('service_automation/obs password'))
+                       settings.value('service_automation/obs port'), get_password(settings))
 
-    def item_is_live(self, actions):
+    def item_is_live(self, actions, is_by_hand):
         """
-        Do the actions of an item that was made live.
+        Do the actions of an item that was made live. Those of the item before that still wait are not done anymore.
 
         :param actions: A list with each ``ItemAction``.
+        :param is_by_hand: Whether the user chose the item. That can be a mistake, so the stream does not start at once.
         """
         # That was for the item before
         for sort in [sort for sort in self.failures if sort[0] == Kind.Web]:
             del self.failures[sort]
         self.show_failures()
-        self.run(actions)
+        self.stop_sequence(self.sequence)
+        self.start_sequence(self.sequence, actions, is_by_hand)
+
+    def run_item(self, item, is_by_hand):
+        """
+        Do the actions of an item that only does those. When it is doing them already, it begins again.
+
+        :param item: The ``ServiceItem``.
+        :param is_by_hand: Whether the user chose the item.
+        """
+        name = item.unique_identifier
+        self.started[name] = time.monotonic()
+        self.stop_item(name)
+        log.info('The actions of an item begin')
+        sequence = Sequence(lambda action: self.run([action]), self)
+        run = ItemRun(item, sequence, self.make_wait_notice(sequence, lambda: self.stop_item(name)))
+        self.item_runs[name] = run
+        sequence.changed.connect(self.show_sequence)
+        sequence.done.connect(lambda: self.on_item_done(name, run))
+        self.runs_changed.emit()
+        self.start_sequence(sequence, get_actions(item), is_by_hand)
+
+    def has_just_begun(self, item):
+        """
+        Whether an item that only does actions began so shortly ago that it is going in a circle.
+        """
+        return time.monotonic() - self.started.get(item.unique_identifier, -math.inf) < MIN_SECONDS_AGAIN
+
+    def on_item_done(self, name, run):
+        """
+        An item has done all of its actions.
+        """
+        if self.item_runs.get(name) is run:
+            self.stop_item(name)
+            self.item_done.emit(run.item)
+
+    def stop_item(self, name):
+        """
+        Do not do the rest of an item that only does actions.
+
+        :param name: The unique identifier of the item. It does not have to be doing anything.
+        """
+        run = self.item_runs.pop(name, None)
+        if run is None:
+            return
+        self.stop_sequence(run.sequence)
+        run.sequence.deleteLater()
+        run.notice.remove()
+        self.runs_changed.emit()
+
+    def stop_removed_items(self, items):
+        """
+        Stop those that are not in the service anymore.
+
+        :param items: All ``ServiceItem`` objects of the service.
+        """
+        for name in set(self.item_runs) - {item.unique_identifier for item in items}:
+            self.stop_item(name)
+
+    def is_running(self, item):
+        """
+        Whether an item is doing its actions.
+        """
+        return item.unique_identifier in self.item_runs
+
+    def start_sequence(self, sequence, actions, is_by_hand):
+        """
+        Begin with actions, and ask about the stream if that is necessary.
+        """
+        is_question = is_by_hand and self.goes_on_air(actions)
+        if is_question:
+            self.stream_notice.show()
+        sequence.start(actions, may_stream=None if is_question else True)
+
+    def stop_sequence(self, sequence):
+        """
+        Do not do the rest, and do not ask anymore about a stream that is part of that.
+        """
+        is_early = sequence.may_stream is None and not sequence.is_stream_due
+        sequence.stop()
+        if is_early and not self.asking():
+            self.stream_notice.hide()
+
+    def asking(self):
+        """
+        :return: Each ``Sequence`` for which the user was asked about the stream, and has not answered.
+        """
+        return [sequence for sequence in (self.sequence, *(run.sequence for run in self.item_runs.values()))
+                if sequence.may_stream is None]
+
+    def test(self, actions):
+        """
+        Do actions without an item, and with short waits.
+
+        :param actions: A list with each ``ItemAction``.
+        """
+        self.test_sequence.start(actions, longest=TEST_SECONDS)
+
+    def show_sequence(self):
+        """
+        Show what the live item and the others are waiting for.
+        """
+        if self.wait_notice is None:
+            return
+        for sequence, notice in ((self.sequence, self.wait_notice),
+                                 *((run.sequence, run.notice) for run in self.item_runs.values())):
+            text = wait_text(sequence)
+            notice.label.setText(text)
+            notice.setVisible(bool(text))
+        asking = self.asking()
+        is_early = bool(asking) and not any(sequence.is_stream_due for sequence in asking)
+        self.stream_notice.label.setText(
+            translate('ServiceAutomationPlugin', 'Go on air after the wait?') if is_early else
+            translate('ServiceAutomationPlugin', 'Go on air?'))
+
+    def goes_on_air(self, actions):
+        """
+        Whether these actions start a stream that is not running yet.
+        """
+        return (self.obs.state != ObsState.NotSetUp and not self.obs.is_streaming and
+                any(starts_stream(action) for action in actions))
+
+    def on_stream_confirmed(self):
+        """
+        The user does want to go on air.
+        """
+        self.stream_notice.hide()
+        start = ItemAction(Kind.Stream, START)
+        asking = self.asking()
+        for sequence in asking:
+            sequence.answer(True, start)
+        if not asking:
+            # Another item is live since then
+            self.run([start])
+
+    def close_question(self):
+        """
+        The user does not want to go on air, or the question is outdated.
+        """
+        self.stream_notice.hide()
+        for sequence in self.asking():
+            sequence.answer(False, None)
 
     def run(self, actions):
         """
@@ -123,7 +341,11 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
             elif action.kind == Kind.Scene:
                 self.expect(self.obs.send('SetCurrentProgramScene', {'sceneName': action.value}), action)
             else:
-                self.expect(self.obs.send('StartRecord' if action.value == START else 'StopRecord'), action)
+                if action.kind == Kind.Stream:
+                    # Whatever was asked, this is newer
+                    self.close_question()
+                    self.stream_timer.stop()
+                self.expect(self.obs.send(REQUESTS[action.kind, action.value]), action)
 
     def expect(self, number, action):
         """
@@ -181,6 +403,10 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         if action is None:
             return
         if error is None:
+            if starts_stream(action) and not self.obs.is_streaming:
+                # OBS only began with it. on_stream_changed() or on_stream_late() finishes this.
+                self.stream_timer.start()
+                return
             text = None
         elif error == ObsError.NoScene:
             text = translate('ServiceAutomationPlugin', 'OBS has no scene "{name}"').format(name=action.value)
@@ -191,6 +417,38 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         else:
             text = translate('ServiceAutomationPlugin', 'OBS did not answer')
         self.finish(number, text)
+
+    def find_stream_start(self):
+        """
+        :return: The number of the action that starts the stream, when it is not known yet whether that worked.
+        """
+        return next((number for number, action in self.pending.items() if starts_stream(action)), None)
+
+    def on_stream_changed(self):
+        """
+        OBS is on air, or is not or no longer.
+        """
+        number = self.find_stream_start()
+        if self.obs.is_streaming:
+            self.stream_timer.stop()
+            self.close_question()
+            failure = self.failures.get((Kind.Stream, None))
+            if number is not None:
+                self.finish(number, None)
+            elif failure is not None and failure[0].value == START:
+                # It took long, or the user did it in OBS
+                del self.failures[Kind.Stream, None]
+                self.show_failures()
+        elif number is not None and self.stream_timer.isActive():
+            self.on_stream_late()
+
+    def on_stream_late(self):
+        """
+        OBS was asked to stream, but is not on air.
+        """
+        self.stream_timer.stop()
+        self.finish(self.find_stream_start(),
+                    translate('ServiceAutomationPlugin', 'OBS is not on air. Look there why.'))
 
     def finish(self, number, text):
         """
