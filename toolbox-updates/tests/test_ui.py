@@ -39,6 +39,15 @@ def info(latest='0.4.1', **changes):
                       **changes)
 
 
+def new_info(name='tweaks', **changes):
+    return PluginInfo(name=name, title=name.title(), installed='', latest='0.1.0', release='1', sha256='',
+                      description='What it does', **changes)
+
+
+def tick(dialog, row, is_ticked=True):
+    dialog.more_list.topLevelItem(row).setCheckState(0, QtCore.Qt.Checked if is_ticked else QtCore.Qt.Unchecked)
+
+
 def shown(dialog):
     item = dialog.plugin_list.topLevelItem(0)
     return [item.text(column) for column in range(3)]
@@ -46,8 +55,8 @@ def shown(dialog):
 
 @pytest.fixture
 def make_dialog(settings, qtbot):
-    def make(plugin, updater=None):
-        dialog = UpdatesDialog(None, updater or MagicMock(), [plugin], True)
+    def make(*plugins, updater=None):
+        dialog = UpdatesDialog(None, updater or MagicMock(), list(plugins), True)
         qtbot.addWidget(dialog)
         dialog.show()
         return dialog
@@ -73,6 +82,7 @@ def test_up_to_date(make_dialog):
     # THEN: It says so, and there is nothing to update
     assert shown(dialog) == ['SongSync', '0.4.0', 'Up to date']
     assert not dialog.update_button.isVisible()
+    assert not dialog.more_list.isVisible()
 
 
 def test_needs_another_openlp(make_dialog):
@@ -89,7 +99,7 @@ def test_update(make_dialog, qtbot):
     # GIVEN: The window with a plugin that has an update
     updater = MagicMock()
     plugin = info()
-    dialog = make_dialog(plugin, updater)
+    dialog = make_dialog(plugin, updater=updater)
     assert shown(dialog)[2] == '0.4.1'
 
     # WHEN: The update is started, and the window is closed before it is done
@@ -114,7 +124,7 @@ def test_update(make_dialog, qtbot):
     (UpdateError('No internet'), 'No internet'), (RuntimeError('bug'), 'Something went wrong')])
 def test_update_fails(make_dialog, qtbot, error, text):
     # GIVEN: An update that cannot be downloaded
-    dialog = make_dialog(info(), MagicMock(download=MagicMock(side_effect=error)))
+    dialog = make_dialog(info(), updater=MagicMock(download=MagicMock(side_effect=error)))
 
     # WHEN: The update is started
     dialog.update_button.click()
@@ -123,6 +133,95 @@ def test_update_fails(make_dialog, qtbot, error, text):
     # THEN: The window says what went wrong
     assert dialog.message_label.text().startswith(text)
     assert dialog.update_button.isVisible(), 'it can be tried again'
+
+
+def test_add_plugins(make_dialog, qtbot):
+    # GIVEN: The window with two plugins that are not installed
+    updater = MagicMock()
+    plugins = [info('0.4.0'), new_info('tweaks'), new_info('wpsoffice')]
+    dialog = make_dialog(*plugins, updater=updater)
+    assert dialog.plugin_list.topLevelItemCount() == 1
+    assert [dialog.more_list.topLevelItem(0).text(column) for column in (0, 1)] == ['Tweaks 0.1.0', 'What it does']
+
+    # THEN: None is chosen for the user
+    assert dialog.update_button.isVisible() and not dialog.update_button.isEnabled()
+
+    # WHEN: One is ticked, and installed
+    tick(dialog, 1)
+    assert dialog.update_button.isEnabled() and dialog.update_button.text() == '&Install'
+    dialog.update_button.click()
+    qtbot.waitUntil(lambda: not dialog.is_downloading)
+
+    # THEN: Only that one is downloaded, and the other one can still be added
+    updater.download.assert_called_once_with(plugins[2])
+    item = dialog.plugin_list.topLevelItem(1)
+    assert [item.text(column) for column in range(3)] == ['Wpsoffice', 'Not yet', '0.1.0, when OpenLP closes']
+    assert dialog.more_list.topLevelItemCount() == 1 and not dialog.update_button.isEnabled()
+
+
+def test_update_and_add(make_dialog, qtbot):
+    # GIVEN: The window with an update and a plugin that is not installed
+    updater = MagicMock()
+    plugins = [info(), new_info()]
+    dialog = make_dialog(*plugins, updater=updater)
+
+    # WHEN: The plugin is ticked, unticked and ticked
+    texts = [dialog.update_button.text()]
+    for is_ticked in (True, False, True):
+        tick(dialog, 0, is_ticked)
+        texts.append(dialog.update_button.text())
+
+    # THEN: The button says what it does
+    assert texts == ['&Update', '&Update and Install', '&Update', '&Update and Install']
+
+    # WHEN: The button is clicked
+    dialog.update_button.click()
+    qtbot.waitUntil(lambda: not dialog.is_downloading)
+
+    # THEN: Both are downloaded
+    assert [call.args[0] for call in updater.download.call_args_list] == plugins
+
+
+def test_add_fails(make_dialog, qtbot):
+    # GIVEN: A plugin that cannot be downloaded
+    dialog = make_dialog(new_info(), updater=MagicMock(download=MagicMock(side_effect=UpdateError('No internet'))))
+
+    # WHEN: It is ticked and installed
+    tick(dialog, 0)
+    dialog.update_button.click()
+    qtbot.waitUntil(lambda: not dialog.is_downloading)
+
+    # THEN: The window says what went wrong, and the plugin is still ticked
+    assert dialog.message_label.text() == 'No internet'
+    assert dialog.ticked_plugins() == dialog.plugins and dialog.update_button.isEnabled()
+
+
+def test_new_plugin_is_offered_once(checker, settings, qtbot):
+    # GIVEN: A plugin that is not installed, and a window that is closed at once
+    del checker.show_dialog
+    checker.updater.check.return_value = [info('0.4.0'), new_info()]
+    with patch.object(toolboxupdatesplugin, 'UpdatesDialog') as dialog:
+        dialog.return_value.check_on_start_box.isChecked.return_value = True
+
+        # WHEN: The updates are checked
+        checker.check(is_asked=False)
+        qtbot.waitUntil(lambda: dialog.return_value.deleteLater.called)
+
+        # THEN: The plugins are remembered
+        assert settings.value('toolbox_updates/known plugins') == 'songsync tweaks'
+
+        # WHEN: The updates are checked again, also after an installed plugin was removed
+        checker.updater.check.return_value = [new_info('songsync'), new_info()]
+        checker.on_checked(checker.updater.check())
+
+        # THEN: The window does not open again
+        assert dialog.call_count == 1
+
+        # WHEN: There is another new plugin
+        checker.on_checked([new_info(), new_info('stagedesigner')])
+
+        # THEN: It does
+        assert dialog.call_count == 2
 
 
 def test_check_once_a_day(checker, settings, qtbot):

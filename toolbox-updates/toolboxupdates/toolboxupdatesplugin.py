@@ -24,8 +24,8 @@ Toolbox Updates community plugin.
 OpenLP 3.1.x loads it from ``<data folder>/contrib/plugins/toolboxupdates/``, so it works with an official build without
 rebuilding OpenLP. It uses relative imports so the folder can live anywhere the loader finds it.
 
-It looks for updates of the plugins from its own repository once a day, as OpenLP does for its web remote, and asks
-before it downloads them. They are installed when OpenLP has closed.
+It looks for updates of the plugins from its own repository, and for plugins that are new there, once a day, as OpenLP
+does for its web remote. It asks before it downloads them. They are installed when OpenLP has closed.
 """
 import atexit
 import logging
@@ -50,7 +50,7 @@ from .lib.updatesdialog import UpdatesDialog, is_busy, run_call
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.1.1'
+__version__ = '0.2.0'
 
 # How long to leave OpenLP alone after it started, and between tries when another window is open, in milliseconds
 START_DELAY = 2000
@@ -62,6 +62,8 @@ Settings.extend_default_settings({
     'toolbox_updates/status': PluginStatus.Active,
     'toolbox_updates/check on start': True,
     'toolbox_updates/last check': '',
+    # The names of the plugins that were installed or offered before, with spaces in between
+    'toolbox_updates/known plugins': '',
 })
 
 
@@ -95,7 +97,8 @@ class UpdateChecker(QtCore.QObject):
         """
         Look for updates.
 
-        :param bool is_asked: Whether the user asked for it. If not, only updates are worth a window.
+        :param bool is_asked: Whether the user asked for it. If not, only updates and new plugins are
+            worth a window.
         """
         if is_busy():
             return
@@ -108,14 +111,29 @@ class UpdateChecker(QtCore.QObject):
     @QtCore.pyqtSlot(object)
     def on_checked(self, plugins):
         """
-        Show the plugins when one has an update, or when the user asked.
+        Show the plugins when one has an update or was not offered before, or when the user asked.
 
-        :param plugins: The installed plugins, from the updater's ``check``.
+        :param plugins: The plugins, from the updater's ``check``.
         """
         self.plugin.check_action.setEnabled(True)
         self.settings.setValue('toolbox_updates/last check', date.today().isoformat())
-        if self.is_asked or any(plugin.has_update for plugin in plugins):
+        known = self.settings.value('toolbox_updates/known plugins').split()
+        if self.is_asked or any(plugin.has_update or (plugin.can_be_added and plugin.name not in known)
+                                for plugin in plugins):
             self.show_dialog(plugins)
+        else:
+            self.remember(plugins)
+
+    def remember(self, plugins):
+        """
+        Do not open the window for these plugins again when they are not installed: the user did not want them, or
+        removed them.
+
+        :param plugins: The plugins, from the updater's ``check``.
+        """
+        known = self.settings.value('toolbox_updates/known plugins').split()
+        names = sorted({*known, *(plugin.name for plugin in plugins)})
+        self.settings.setValue('toolbox_updates/known plugins', ' '.join(names))
 
     @QtCore.pyqtSlot(str)
     def on_failed(self, text):
@@ -131,7 +149,7 @@ class UpdateChecker(QtCore.QObject):
 
     def show_dialog(self, plugins):
         """
-        Show the updates, once the check's thread is gone and no other window asks for attention.
+        Show the plugins, once the check's thread is gone and no other window asks for attention.
         """
         if is_busy():
             QtCore.QTimer.singleShot(THREAD_DELAY, lambda: self.show_dialog(plugins))
@@ -143,12 +161,13 @@ class UpdateChecker(QtCore.QObject):
                                self.settings.value('toolbox_updates/check on start'))
         dialog.exec()
         self.settings.setValue('toolbox_updates/check on start', dialog.check_on_start_box.isChecked())
+        self.remember(plugins)
         dialog.deleteLater()
 
 
 class ToolboxUpdatesPlugin(Plugin):
     """
-    Offers updates of the plugins.
+    Offers updates of the plugins, and new plugins.
     """
     def __init__(self):
         """
@@ -180,7 +199,8 @@ class ToolboxUpdatesPlugin(Plugin):
         """
         self.check_action = create_action(
             tools_menu, 'toolboxUpdatesAction', text=translate('ToolboxUpdatesPlugin', 'Check for &Toolbox Updates...'),
-            icon=self.icon, statustip=translate('ToolboxUpdatesPlugin', 'Look for new versions of the plugins.'),
+            icon=self.icon, statustip=translate('ToolboxUpdatesPlugin', 'Look for new versions of the plugins, and add '
+                                                'more plugins.'),
             visible=False, triggers=self.on_check)
         tools_menu.addAction(self.check_action)
 
@@ -221,7 +241,7 @@ class ToolboxUpdatesPlugin(Plugin):
         What Settings > Manage Plugins says about the plugin.
         """
         return translate('ToolboxUpdatesPlugin', '<strong>Toolbox Updates</strong><br />Looks for new versions of the '
-                         'community plugins once a day, and installs them when you agree.')
+                         'community plugins, and for new plugins, once a day. Installs them when you agree.')
 
     def set_plugin_text_strings(self):
         """

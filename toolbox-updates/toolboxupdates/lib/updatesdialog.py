@@ -19,7 +19,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-The window with the plugins and their updates.
+The window with the plugins, their updates, and the plugins that can be added.
 """
 from PyQt5 import QtCore, QtWidgets
 
@@ -80,12 +80,12 @@ def run_call(function, on_success, on_failure):
 
 class UpdatesDialog(QtWidgets.QDialog):
     """
-    Lists the installed plugins with their updates, and downloads those.
+    Lists the installed plugins with their updates, and those that can be added, and downloads what the user wants.
     """
     def __init__(self, parent, updater, plugins, check_on_start):
         """
         :param updater: The :class:`~.updates.Updater`.
-        :param plugins: The installed plugins, from its ``check``.
+        :param plugins: The plugins, from its ``check``.
         :param bool check_on_start: Whether OpenLP looks for updates when it starts.
         """
         super().__init__(parent, QtCore.Qt.WindowSystemMenuHint | QtCore.Qt.WindowTitleHint |
@@ -95,7 +95,7 @@ class UpdatesDialog(QtWidgets.QDialog):
         self.is_downloading = False
         self.setObjectName('ToolboxUpdatesDialog')
         self.setWindowTitle(translate('ToolboxUpdatesPlugin', 'Toolbox Updates'))
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(640)
         layout = QtWidgets.QVBoxLayout(self)
         self.message_label = QtWidgets.QLabel(self)
         self.message_label.setWordWrap(True)
@@ -108,6 +108,16 @@ class UpdatesDialog(QtWidgets.QDialog):
                                           translate('ToolboxUpdatesPlugin', 'Installed'),
                                           translate('ToolboxUpdatesPlugin', 'Update')])
         layout.addWidget(self.plugin_list)
+        self.more_label = QtWidgets.QLabel(
+            translate('ToolboxUpdatesPlugin', '&More plugins you can add. Tick the ones you want:'), self)
+        layout.addWidget(self.more_label)
+        self.more_list = QtWidgets.QTreeWidget(self)
+        self.more_list.setRootIsDecorated(False)
+        self.more_list.setHeaderLabels([translate('ToolboxUpdatesPlugin', 'Plugin'),
+                                        translate('ToolboxUpdatesPlugin', 'What it does')])
+        self.more_list.itemChanged.connect(self.update_buttons)
+        self.more_label.setBuddy(self.more_list)
+        layout.addWidget(self.more_list)
         self.progress_bar = QtWidgets.QProgressBar(self)
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setTextVisible(False)
@@ -133,7 +143,10 @@ class UpdatesDialog(QtWidgets.QDialog):
         :param str failure: Why the last download failed.
         """
         self.plugin_list.clear()
+        self._show_more_plugins()
         for plugin in self.plugins:
+            if plugin.can_be_added:
+                continue
             if plugin.is_ready:
                 update = translate('ToolboxUpdatesPlugin', '{version}, when OpenLP closes').format(
                     version=plugin.latest)
@@ -144,44 +157,93 @@ class UpdatesDialog(QtWidgets.QDialog):
                     version=plugin.latest)
             else:
                 update = translate('ToolboxUpdatesPlugin', 'Up to date')
-            self.plugin_list.addTopLevelItem(QtWidgets.QTreeWidgetItem([plugin.title, plugin.installed, update]))
+            self.plugin_list.addTopLevelItem(QtWidgets.QTreeWidgetItem(
+                [plugin.title, plugin.installed or translate('ToolboxUpdatesPlugin', 'Not yet'), update]))
         for column in range(self.plugin_list.columnCount()):
             self.plugin_list.resizeColumnToContents(column)
-        has_updates = any(plugin.has_update for plugin in self.plugins)
         if failure:
             message = failure
-        elif has_updates:
+        elif self.has_updates():
             message = translate('ToolboxUpdatesPlugin', 'There are updates for your plugins. If you update, they are '
                                 'downloaded now and installed when you close OpenLP.')
         elif any(plugin.is_ready for plugin in self.plugins):
-            message = translate('ToolboxUpdatesPlugin', 'The updates are ready. They are installed when you close '
+            message = translate('ToolboxUpdatesPlugin', 'The downloads are ready. They are installed when you close '
                                 'OpenLP.')
         else:
             message = translate('ToolboxUpdatesPlugin', 'Your plugins are up to date.')
         self.message_label.setText(message)
-        self.update_button.setVisible(has_updates)
-        self.update_button.setDefault(has_updates)
+        self.update_buttons()
+
+    def _show_more_plugins(self):
+        """
+        List the plugins that can be added. Those that were ticked stay so.
+        """
+        ticked = [plugin.name for plugin in self.ticked_plugins()]
+        more = [plugin for plugin in self.plugins if plugin.can_be_added]
+        # Each tick that is set here would update the buttons
+        with QtCore.QSignalBlocker(self.more_list):
+            self.more_list.clear()
+            for plugin in more:
+                item = QtWidgets.QTreeWidgetItem([f'{plugin.title} {plugin.latest}', plugin.description])
+                item.setData(0, QtCore.Qt.UserRole, plugin.name)
+                item.setCheckState(0, QtCore.Qt.Checked if plugin.name in ticked else QtCore.Qt.Unchecked)
+                self.more_list.addTopLevelItem(item)
+        for column in range(self.more_list.columnCount()):
+            self.more_list.resizeColumnToContents(column)
+        self.more_label.setVisible(bool(more))
+        self.more_list.setVisible(bool(more))
+
+    def ticked_plugins(self):
+        """
+        The plugins that the user wants to add.
+        """
+        items = [self.more_list.topLevelItem(index) for index in range(self.more_list.topLevelItemCount())]
+        names = [item.data(0, QtCore.Qt.UserRole) for item in items if item.checkState(0) == QtCore.Qt.Checked]
+        return [plugin for plugin in self.plugins if plugin.name in names]
+
+    def has_updates(self):
+        """
+        Whether an installed plugin has an update to download.
+        """
+        return any(plugin.has_update for plugin in self.plugins)
+
+    def update_buttons(self):
+        """
+        Name the buttons after what there is to download.
+        """
+        has_updates = self.has_updates()
+        has_ticked = bool(self.ticked_plugins())
+        if has_updates and has_ticked:
+            text = translate('ToolboxUpdatesPlugin', '&Update and Install')
+        elif has_updates:
+            text = translate('ToolboxUpdatesPlugin', '&Update')
+        else:
+            text = translate('ToolboxUpdatesPlugin', '&Install')
+        self.update_button.setText(text)
+        self.update_button.setVisible(has_updates or any(plugin.can_be_added for plugin in self.plugins))
+        self.update_button.setEnabled(has_updates or has_ticked)
+        self.update_button.setDefault(has_updates or has_ticked)
         self.close_button.setText(translate('ToolboxUpdatesPlugin', '&Later') if has_updates else
                                   translate('ToolboxUpdatesPlugin', '&Close'))
 
     def on_update_clicked(self):
         """
-        Download the updates.
+        Download the updates, and the plugins to add.
         """
-        updates = [plugin for plugin in self.plugins if plugin.has_update]
+        wanted = [plugin for plugin in self.plugins if plugin.has_update] + self.ticked_plugins()
 
         def download():
-            for plugin in updates:
+            for plugin in wanted:
                 self.updater.download(plugin)
                 plugin.is_ready = True
         self._set_downloading(True)
-        self.message_label.setText(translate('ToolboxUpdatesPlugin', 'Downloading the updates...'))
+        self.message_label.setText(translate('ToolboxUpdatesPlugin', 'Downloading...'))
         run_call(download, self.on_downloaded, self.on_failed)
 
     @QtCore.pyqtSlot(object)
     def on_downloaded(self, _result):
         """
-        All updates were downloaded.
+        Everything was downloaded.
         """
         self._set_downloading(False)
         self.show_plugins()
@@ -189,7 +251,7 @@ class UpdatesDialog(QtWidgets.QDialog):
     @QtCore.pyqtSlot(str)
     def on_failed(self, text):
         """
-        An update could not be downloaded.
+        A plugin could not be downloaded.
 
         :param text: What went wrong.
         """
@@ -203,6 +265,7 @@ class UpdatesDialog(QtWidgets.QDialog):
         self.is_downloading = is_downloading
         self.progress_bar.setVisible(is_downloading)
         self.button_box.setEnabled(not is_downloading)
+        self.more_list.setEnabled(not is_downloading)
 
     def reject(self):
         """
