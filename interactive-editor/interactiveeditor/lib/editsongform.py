@@ -145,6 +145,14 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
             tooltip=translate('InteractiveEditorPlugin', 'Split slide (Ctrl+Enter).'),
             triggers=lambda: self.interactive_editor.insert_slide_split())
 
+    def _add_slide_tools(self):
+        """
+        Add the menu with the number of lines on a slide.
+        """
+        self.lines_per_slide_button = self._add_menu_button(
+            'linesPerSlide', editor_icon('lines_per_slide'), translate('InteractiveEditorPlugin', 'Lines per slide.'),
+            self.interactive_editor.create_lines_menu)
+
     def _retranslate_interactive_mode(self):
         """
         Fill in the warnings and messages.

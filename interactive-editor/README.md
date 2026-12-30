@@ -41,14 +41,25 @@ the cursor below it.
   does not fit on one slide.
 - **New sections and splits go above the line the cursor is on**, so that line starts the new section or slide. At the
   end of a line they go below it, and on an empty line right there. Backspace or Delete next to a split removes it.
+- **Lines per slide**, the button with two boxes above the lyrics, splits the whole song again, or only the section the cursor is in, into slides of
+  1, 2, 3 or 4 lines, or with each section on one slide. It replaces the splits there are, also the optional ones, but
+  never changes the lines themselves. The last slide only gets a single line when that cannot be helped: five lines with
+  4 lines per slide become 3 + 2. The new splits are like those you type, so you can change them by hand afterwards, and
+  nothing is split again until you choose it. A slide gets the background its first line had. One Ctrl+Z undoes it all.
 - **Formatting tags** are shown as styling. Bold, italic and all other tags are in the tools above
   the lyrics.
 - **Text size**: the two *A* buttons above the lyrics (Ctrl+- and Ctrl++) change the size of the text in the editor
   only, never on the slides. The size is remembered.
 - **The slides** on the right follow the cursor: the slide it is in has a blue border, and is scrolled to. Click a slide
-  to go to its text. Slides that are too long for the screen have a red border.
+  to put the cursor at its text. Slides that are too long for the screen have a red border.
+- **The arrow keys** go from slide to slide after a click on one, in both views. Enter, a double click or just typing goes
+  on in the text of that slide.
+- **The tag of the section**, such as *V1* or *C1*, is at the top left of each slide. With a theme that has its text at the
+  top it is at the bottom right. It is not on the screen.
 - **All Slides | Current Slide**, under the slides, switches between all of them in a grid, and the slide you are at as
-  large as possible with the others in a row under it. The choice is remembered. Backgrounds work the same in both.
+  large as possible with the others in a row under it. In the grid the slides are as large as fits, so they get smaller
+  when there are more. It only scrolls when they would be too small to read. The choice is remembered. Backgrounds work the
+  same in both.
 - **Capitals**: with *Apply UPPERCASE globally to all songs* on in *Settings > Songs*, the slides are in capitals and
   split as they are on the screen. The lyrics stay as you typed them.
 - **From the Preview panel** (its edit button), the panel follows the edits as you type. Live never does, and *Cancel*

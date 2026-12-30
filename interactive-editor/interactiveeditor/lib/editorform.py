@@ -90,6 +90,11 @@ class InteractiveModeMixin:
         """
         raise NotImplementedError
 
+    def _add_slide_tools(self):
+        """
+        Add more tools for the slides to the toolbar, after those that split one, if any.
+        """
+
     def _enter_interactive_mode(self):
         """
         Show what is in the list in the interactive editor.
@@ -165,6 +170,7 @@ class InteractiveModeMixin:
             tooltip=translate('InteractiveEditorPlugin', 'Optional split: only split here if the text does not fit '
                               '(Ctrl+Shift+Enter).'),
             triggers=lambda: editor.insert_optional_split())
+        self._add_slide_tools()
         toolbar.addSeparator()
         toolbar.add_toolbar_action(
             'bold', icon=UiIcons().bold, tooltip=translate('InteractiveEditorPlugin', 'Bold.'),

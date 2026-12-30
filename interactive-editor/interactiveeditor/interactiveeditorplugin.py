@@ -43,7 +43,7 @@ from openlp.core.version import get_version
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.4.1'
+__version__ = '0.5.0'
 
 # The 3.1.x releases whose editors this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
