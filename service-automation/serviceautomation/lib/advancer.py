@@ -78,7 +78,8 @@ class Advancer(QtCore.QObject, RegistryProperties):
                 return
             if get_countdown(live.service_item):
                 self.show_live_item()
-            self.action_runner.item_is_live(get_actions(item), is_by_hand=not self.is_going)
+            self.action_runner.item_is_live(get_actions(item), is_by_hand=not self.is_going,
+                                            item=item)
         # Items go live with this, by hand too. Being edited or drawn again does not, and leaves the screen as it is.
         live.add_service_manager_item = add_service_manager_item
         manager = self.service_manager

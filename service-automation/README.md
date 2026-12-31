@@ -43,7 +43,14 @@ Under *When it ends*, choose one of these:
 | Play it again | yes | |
 | Blank the screen, or show only the theme | | yes |
 
-The service shows what you chose behind each item, also how many actions it has. Point at an item to see which:
+The service shows what you chose with small icons at the right of each item. Point at an item to read what they mean:
+
+- a time: when it starts by itself;
+- a lightning: it does [actions](#when-an-item-goes-live) when it goes live;
+- an arrow down: it goes to the next item. An arrow to the right with a number goes to that item of the service;
+- a circle of arrows: it plays again;
+- a crossed out screen, or a palette: the screen is blanked, or shows only the theme;
+- a warning: the item that it goes to was removed.
 
 ![The service, with what happens after each item](docs/service.png)
 
@@ -108,9 +115,12 @@ all that is left:
 
 ![The notice while an item waits](docs/wait.png)
 
-What is left is also not done anymore when another item goes live, except for
-[an item of its own](#actions-as-an-item-of-the-service). So when the item goes on by itself, under *When it
-ends*, choose a time there that is longer than the waits.
+When the next item goes live by itself, such as at the end of a video or at its time, what is left is still done, next to
+the actions of that item. The notice then begins with the title of the item that it is about. When you choose another item
+yourself, what is left is not done anymore, except for [an item of its own](#actions-as-an-item-of-the-service).
+
+In the service, an item has a green lightning and a second line until all of its actions are done. That line says what
+comes next, and when.
 
 ### Actions as an item of the service
 
@@ -122,8 +132,8 @@ live, also on the screen:
 
 It differs from the actions of other items in these ways:
 
-- It goes on when another item goes live, until everything is done or you choose *×*. Several can run at once. Running
-  one again begins again, and deleting it from the service stops it.
+- It also goes on when you make another item live, until everything is done or you choose *×*. Several can run at once.
+  Running one again begins again, and deleting it from the service stops it.
 - It has a name, which you choose in its window.
 - Under *When everything is done* it can go to the next item, or to another one. An item with slides or a video can go to it
   too, under *When it ends*.
@@ -167,7 +177,7 @@ When you make an item live that starts the stream, a question appears above the 
 ![The question before the stream starts](docs/stream.png)
 
 With a wait before the stream, the question comes before that wait. The stream still starts after it, and the question goes
-away when another item goes live in the meantime. A wait after the stream only begins when you have answered.
+away when you choose another item in the meantime. A wait after the stream only begins when you have answered.
 
 An item that goes live by itself, at a time or when another one ends, starts the stream without a question. An item that
 stops the stream does so at once, also by hand.

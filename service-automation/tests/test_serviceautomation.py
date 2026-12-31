@@ -29,7 +29,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from serviceautomation import serviceautomationplugin
 from serviceautomation.serviceautomationplugin import ServiceAutomationPlugin, is_supported
@@ -44,6 +44,7 @@ from serviceautomation.lib.ending import Action, Ending, ensure_ending, get_endi
 from serviceautomation.lib.clock import next_moment, show_time
 from serviceautomation.lib.obs import ObsClient, ObsError, ObsState
 from serviceautomation.lib.obsdialog import ObsDialog, get_password
+from serviceautomation.lib.rowmarks import drawing_font, text_colour
 from serviceautomation.lib.templates import SETTING, delete_template, load_templates, save_template
 from openlp.core.common.actions import ActionList
 from openlp.core.lib import ItemCapabilities
@@ -416,7 +417,7 @@ def test_removed_target(openlp):
     openlp.manager.repaint_service_list(0, -1)
 
     # THEN: The list says so
-    assert 'removed' in openlp.manager.service_manager_list.topLevelItem(0).text(0)
+    assert 'removed' in row_text(openlp, 0)
 
     # WHEN: The video ends
     play_to_end(openlp)
@@ -648,7 +649,7 @@ def test_menu(openlp, monkeypatch):
     action.trigger()
 
     # THEN: The list shows it, and the service has changed
-    assert manager.service_manager_list.topLevelItem(0).text(0) == 'Video  \u2192 next'
+    assert row_text(openlp, 0) == 'Video  \u2192 next'
     manager.set_modified.assert_called()
 
 
@@ -677,7 +678,7 @@ def test_switching_the_plugin_off_and_on(openlp):
     openlp.plugin.toggle_status(PluginStatus.Active)
 
     # THEN: The list shows the choice, and the video goes on when it ends
-    assert 'next' in openlp.manager.service_manager_list.topLevelItem(0).text(0)
+    assert 'next' in row_text(openlp, 0)
     play_to_end(openlp)
     assert openlp.plugin.advancer.timer.isActive()
 
@@ -1016,7 +1017,7 @@ def test_start_dialog(openlp, qtbot, monkeypatch):
 
     # THEN: The item has that time, and the list shows it
     assert get_start(item) == '09:55'
-    assert manager.service_manager_list.topLevelItem(3).text(0) == f'{show_time("09:55")}  Talk'
+    assert row_text(openlp, 3) == f'{show_time("09:55")}  Talk'
 
     # WHEN: An item has both a time and an action for the end
     choose(openlp.items[0], Action.Next)
@@ -1024,7 +1025,7 @@ def test_start_dialog(openlp, qtbot, monkeypatch):
     manager.repaint_service_list(0, -1)
 
     # THEN: The list shows both
-    assert manager.service_manager_list.topLevelItem(0).text(0) == f'{show_time("10:00")}  Video  \u2192 next'
+    assert row_text(openlp, 0) == f'{show_time("10:00")}  Video  \u2192 next'
 
 
 def test_start_in_a_service_file(openlp):
@@ -1931,8 +1932,105 @@ def test_actions_in_the_service_list(openlp, obs):
 
     # THEN: It has all of them, and the tooltip says which actions
     row = openlp.manager.service_manager_list.topLevelItem(2)
-    assert row.text(0) == f'{show_time("09:55")}  Welcome  \u2022 2 actions  \u2192 next'
+    assert row.text(0) == 'Welcome'
+    assert row_text(openlp, 2) == f'{show_time("09:55")}  Welcome  \u2022 2 actions  \u2192 next'
     assert 'Switch OBS scene: Camera<br>Show an alert: &lt;b&gt;' in row.toolTip(0)
+
+
+def marks(openlp, position):
+    """The icons and texts at the right of a row, and the line under its title"""
+    found = openlp.plugin.service_list.marks_of(openlp.items[position], openlp.items)
+    return [text for _, text, _ in found.pieces()], found.busy_line
+
+
+def test_marks_in_the_service_list(openlp, obs):
+    # GIVEN: Items that start, do actions, and end in several ways
+    set_start(openlp.items[0], '09:55')
+    set_actions(openlp.items[0], [camera()])
+    choose(openlp.items[0], Action.Item, openlp.items[2])
+    choose(openlp.items[1], Action.Next)
+    choose(openlp.items[2], Action.Blank)
+
+    # WHEN: Their rows are drawn
+    # THEN: Each has its icons, and one without automation has none
+    assert marks(openlp, 0) == ([show_time('09:55'), 'mdi.flash', 'mdi.subdirectory-arrow-right', '3'], None)
+    assert marks(openlp, 1) == (['mdi.arrow-down'], None)
+    assert marks(openlp, 2) == (['mdi.monitor-off'], None)
+    assert marks(openlp, 3) == ([], None)
+
+    # WHEN: The item that the first one goes to is gone
+    openlp.items.pop(2)
+
+    # THEN: The icon warns about that
+    assert marks(openlp, 0)[0][-1] == 'mdi.alert-outline'
+
+
+def test_second_line_while_actions_run(openlp, obs, waits):
+    # GIVEN: The service, with an item that waits between its actions
+    tree = openlp.manager.service_manager_list
+    set_actions(openlp.items[2], [wait(60), STREAM, wait(10), camera()])
+    openlp.manager.repaint_service_list(2, -1)
+
+    def height():
+        return tree.visualItemRect(tree.topLevelItem(2)).height()
+    before = height()
+
+    # WHEN: It goes live
+    openlp.manager.set_item(2)
+
+    # THEN: Its row is higher, and says what comes next
+    assert marks(openlp, 2) == (['mdi.flash'], 'In 01:00: OBS stream: Start')
+    assert height() == before + tree.fontMetrics().height()
+
+    # WHEN: Time passes
+    waits.passes(20)
+
+    # THEN: The line follows
+    assert marks(openlp, 2)[1].startswith('In 00:40')
+
+    # WHEN: It is the turn of the stream, about which the user has not answered
+    waits.passes(40)
+
+    # THEN: The line says so
+    assert marks(openlp, 2)[1] == 'Go on air?'
+
+    # WHEN: Everything is done
+    openlp.plugin.action_runner.stream_notice.button.click()
+    waits.passes(10)
+
+    # THEN: The row is as it was
+    assert marks(openlp, 2)[1] is None and height() == before
+
+
+@pytest.mark.parametrize('is_selected, colour', [(False, '#123456'), (True, '#fedcba')])
+def test_colour_of_the_marks(openlp, qtbot, is_selected, colour):
+    # GIVEN: A list with colours that are not in its palette, as with the dark style sheet of OpenLP
+    tree = openlp.manager.service_manager_list
+    # Windows' own style takes the colour of a selected row from the item, and the other styles from the list
+    tree.setStyleSheet('QTreeWidget {selection-color: #fedcba;} QTreeWidget::item {color: #123456;}'
+                       'QTreeWidget::item:selected {color: #fedcba;}')
+    option = QtWidgets.QStyleOptionViewItem()
+    option.initFrom(tree)
+    option.widget, option.features = tree, QtWidgets.QStyleOptionViewItem.HasDisplay
+    option.state |= QtWidgets.QStyle.State_Enabled
+    if is_selected:
+        option.state |= QtWidgets.QStyle.State_Selected
+
+    # WHEN: The colour of the icons is chosen
+    # THEN: It is that of the title
+    assert text_colour(option).name() == colour
+
+
+def test_font_of_the_marks(openlp):
+    # GIVEN: The list, and the larger font that OpenLP gives the application on a screen with scaling
+    tree = openlp.manager.service_manager_list
+    large = QtGui.QFont('Arial', 40)
+
+    # WHEN: A painter fills in what the font to draw with does not have
+    font = drawing_font(tree).resolve(large)
+
+    # THEN: It still has the size of the list
+    assert font.pointSizeF() == QtGui.QFontInfo(tree.font()).pointSizeF()
 
 
 def test_button_above_the_service(openlp, monkeypatch):
@@ -2237,6 +2335,88 @@ def test_another_item_ends_the_waiting(openlp, obs, waits):
     assert not obs.sent and waits.text() is None
 
 
+def leave_by_itself(openlp, actions, next_actions=()):
+    """Have a video with actions end, and go to the welcome image by itself"""
+    set_actions(openlp.items[0], actions)
+    set_actions(openlp.items[2], list(next_actions))
+    choose(openlp.items[0], Action.Item, openlp.items[2])
+    play_to_end(openlp)
+    pass_time(openlp)
+    assert is_live(openlp, openlp.items[2])
+
+
+def test_waiting_goes_on_when_the_item_ends(openlp, obs, waits):
+    # GIVEN: A video that is shorter than the waits between its scenes
+    # WHEN: It ends, and goes to an item with actions of its own
+    leave_by_itself(openlp, [camera(), wait(10), camera('Slides'), wait(10), camera('End')], [wait(60), camera('Next')])
+
+    # THEN: Both items wait, each with a notice
+    runner = openlp.plugin.action_runner
+    assert requests_of(obs) == ['SetCurrentProgramScene Camera']
+    assert waits.text() == 'Video  \u2022 In 00:10: Switch OBS scene: Slides'
+    assert runner.wait_notice.label.text() == 'In 01:00: Switch OBS scene: Next' and not runner.wait_notice.isHidden()
+
+    # AND: The service shows both as running, also after it is drawn again
+    assert row_text(openlp, 0) == 'Video  \u2022 running...' and row_text(openlp, 2) == 'Welcome  \u2022 running...'
+    openlp.manager.repaint_service_list(0, -1)
+    assert row_text(openlp, 0) == 'Video  \u2022 running...' and row_text(openlp, 2) == 'Welcome  \u2022 running...'
+
+    # WHEN: The waits of the video are over
+    waits.passes(10)
+    assert requests_of(obs)[1:] == ['SetCurrentProgramScene Slides']
+    waits.passes(10)
+
+    # THEN: It has done everything, and the other item still waits
+    assert requests_of(obs)[2:] == ['SetCurrentProgramScene End']
+    assert not runner.left_runs and waits.notice.isHidden() and runner.sequence.left() is not None
+    assert row_text(openlp, 0) == 'Video  \u2022 5 actions  \u2192 3. Welcome'
+    assert row_text(openlp, 2) == 'Welcome  \u2022 running...'
+
+
+@pytest.mark.parametrize('way', ['choose', 'close', 'switch off'])
+def test_ending_what_an_ended_item_left(openlp, obs, waits, way):
+    # GIVEN: A video that ended while its actions wait
+    leave_by_itself(openlp, [wait(10), camera()])
+    runner = openlp.plugin.action_runner
+    assert runner.left_runs
+
+    # WHEN: The user chooses another item, closes the notice, or switches the plugin off
+    {'choose': lambda: openlp.manager.set_item(1), 'close': waits.notice.close_button.click,
+     'switch off': lambda: openlp.plugin.toggle_status(PluginStatus.Inactive)}[way]()
+    waits.passes(100)
+
+    # THEN: The rest is not done
+    assert not obs.sent and not runner.left_runs and not runner.busy_names
+
+
+def test_ended_item_that_is_live_again(openlp, obs, waits):
+    # GIVEN: A video that ended while its actions wait
+    leave_by_itself(openlp, [wait(10), camera()])
+    runner = openlp.plugin.action_runner
+
+    # WHEN: It goes live again by itself
+    openlp.plugin.advancer.go_to(openlp.items[0])
+
+    # THEN: It began again, and does not do its actions twice
+    assert not runner.left_runs and runner.sequence.left() == 10
+    waits.passes(100)
+    assert not obs.sent
+
+
+def test_question_of_an_ended_item(openlp, obs, waits):
+    # GIVEN: A video that ended while the user is asked about its stream
+    leave_by_itself(openlp, [STREAM, wait(10), camera()])
+    assert is_asking(openlp) and not obs.sent
+
+    # WHEN: The user confirms
+    openlp.plugin.action_runner.stream_notice.button.click()
+
+    # THEN: The stream starts, and the rest follows
+    assert requests_of(obs) == ['StartStream'] and not is_asking(openlp)
+    waits.passes(10)
+    assert requests_of(obs)[1:] == ['SetCurrentProgramScene Camera']
+
+
 def test_showing_the_item_again_begins_again(openlp, obs, waits):
     # GIVEN: An item that has waited for a while
     set_actions(openlp.items[2], [wait(60), camera()])
@@ -2414,7 +2594,8 @@ def lights(openlp):
 
 
 def row_text(openlp, position):
-    return openlp.manager.service_manager_list.topLevelItem(position).text(0)
+    """What a screen reader says for a row of the service, which has icons for all but the title"""
+    return openlp.manager.service_manager_list.topLevelItem(position).data(0, QtCore.Qt.AccessibleTextRole)
 
 
 def run_waits(openlp, item):

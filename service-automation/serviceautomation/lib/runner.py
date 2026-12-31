@@ -89,6 +89,8 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
     item_done = QtCore.pyqtSignal(object)
     # Other items than before are doing their actions
     runs_changed = QtCore.pyqtSignal()
+    # They wait for another time or action than before
+    time_changed = QtCore.pyqtSignal()
     # From the thread of a web address: the number of the action, and whether it worked
     _called = QtCore.pyqtSignal(int, bool)
 
@@ -112,8 +114,13 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         self.latest = {}
         # What did not work, and can be tried again
         self.failures = {}
-        self.sequence = Sequence(lambda action: self.run([action]), self)
-        self.sequence.changed.connect(self.show_sequence)
+        self.sequence = self.make_sequence()
+        # The ServiceItem that is live, of which that does the actions
+        self.live_item = None
+        # The ItemRun of each item that went on by itself before its actions were done, by its identifier
+        self.left_runs = {}
+        # The identifiers of all items that are doing their actions
+        self.busy_names = set()
         # Each ItemRun, by the identifier of its item. Those go on when another item goes live.
         self.item_runs = {}
         self.started = {}
@@ -131,7 +138,7 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
                                 self.dismiss)
         self.stream_notice = NoticeBar(self.service_manager, translate('ServiceAutomationPlugin', 'Start Stream'),
                                        self.on_stream_confirmed, self.close_question)
-        self.wait_notice = self.make_wait_notice(self.sequence, lambda: self.stop_sequence(self.sequence))
+        self.wait_notice = self.make_live_notice(self.sequence)
         self.connect_obs()
 
     def stop(self):
@@ -140,6 +147,8 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         """
         for name in list(self.item_runs):
             self.stop_item(name)
+        for name in list(self.left_runs):
+            self.stop_left(name)
         self.sequence.stop()
         self.test_sequence.stop()
         self.obs.stop()
@@ -148,6 +157,27 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         for notice in (self.notice, self.stream_notice, self.wait_notice):
             notice.remove()
         self.notice = self.stream_notice = self.wait_notice = None
+
+    def make_sequence(self):
+        """
+        :return: A ``Sequence`` that does its actions here, and shows what it waits for.
+        """
+        sequence = Sequence(lambda action: self.run([action]), self)
+        sequence.changed.connect(self.show_sequence)
+        return sequence
+
+    def make_live_notice(self, sequence):
+        """
+        :param sequence: The ``Sequence`` of the live item. The notice stays with it when another item goes live.
+        :return: The ``NoticeBar``.
+        """
+        def close():
+            name = next((name for name, run in self.left_runs.items() if run.sequence is sequence), None)
+            if name is None:
+                self.stop_sequence(sequence)
+            else:
+                self.stop_left(name)
+        return self.make_wait_notice(sequence, close)
 
     def make_wait_notice(self, sequence, on_close):
         """
@@ -169,19 +199,53 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
                        settings.value('service_automation/use obs') else None,
                        settings.value('service_automation/obs port'), get_password(settings))
 
-    def item_is_live(self, actions, is_by_hand):
+    def item_is_live(self, actions, is_by_hand, item=None):
         """
-        Do the actions of an item that was made live. Those of the item before that still wait are not done anymore.
+        Do the actions of an item that was made live. Those of the items before that still wait are not done anymore
+        when the user chose the item. When it went live by itself, they go on.
 
         :param actions: A list with each ``ItemAction``.
         :param is_by_hand: Whether the user chose the item. That can be a mistake, so the stream does not start at once.
+        :param item: The ``ServiceItem``.
         """
         # That was for the item before
         for sort in [sort for sort in self.failures if sort[0] == Kind.Web]:
             del self.failures[sort]
         self.show_failures()
-        self.stop_sequence(self.sequence)
+        name = item.unique_identifier if item else None
+        for left in list(self.left_runs):
+            # An item that is live again begins again
+            if is_by_hand or left == name:
+                self.stop_left(left)
+        if (not is_by_hand and self.sequence.actions and self.live_item is not None and
+                self.live_item.unique_identifier != name):
+            self.leave_sequence()
+        else:
+            self.stop_sequence(self.sequence)
+        self.live_item = item
         self.start_sequence(self.sequence, actions, is_by_hand)
+
+    def leave_sequence(self):
+        """
+        Let the actions of the live item go on without it, and have a new sequence for the next one.
+        """
+        name, sequence = self.live_item.unique_identifier, self.sequence
+        self.left_runs[name] = ItemRun(self.live_item, sequence, self.wait_notice)
+        sequence.done.connect(lambda: self.stop_left(name))
+        self.sequence = self.make_sequence()
+        self.wait_notice = self.make_live_notice(self.sequence)
+
+    def stop_left(self, name):
+        """
+        Do not do the rest of an item that is not live anymore.
+
+        :param name: The unique identifier of the item. It does not have to be doing anything.
+        """
+        run = self.left_runs.pop(name, None)
+        if run is not None:
+            self.stop_sequence(run.sequence)
+            run.sequence.deleteLater()
+            run.notice.remove()
 
     def run_item(self, item, is_by_hand):
         """
@@ -194,12 +258,11 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         self.started[name] = time.monotonic()
         self.stop_item(name)
         log.info('The actions of an item begin')
-        sequence = Sequence(lambda action: self.run([action]), self)
+        sequence = self.make_sequence()
         run = ItemRun(item, sequence, self.make_wait_notice(sequence, lambda: self.stop_item(name)))
         self.item_runs[name] = run
-        sequence.changed.connect(self.show_sequence)
         sequence.done.connect(lambda: self.on_item_done(name, run))
-        self.runs_changed.emit()
+        self.update_busy()
         self.start_sequence(sequence, get_actions(item), is_by_hand)
 
     def has_just_begun(self, item):
@@ -228,7 +291,7 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         self.stop_sequence(run.sequence)
         run.sequence.deleteLater()
         run.notice.remove()
-        self.runs_changed.emit()
+        self.update_busy()
 
     def stop_removed_items(self, items):
         """
@@ -241,9 +304,31 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
 
     def is_running(self, item):
         """
-        Whether an item is doing its actions.
+        Whether an item is doing its actions, or waits before the next one.
         """
-        return item.unique_identifier in self.item_runs
+        return item.unique_identifier in self.busy_names
+
+    def busy_text(self, item):
+        """
+        :return: What an item that is doing its actions does next, or None when it is not doing them.
+        """
+        name = item.unique_identifier
+        if name not in self.busy_names:
+            return None
+        run = self.left_runs.get(name) or self.item_runs.get(name)
+        sequence = run.sequence if run else self.sequence
+        return translate('ServiceAutomationPlugin', 'Go on air?') if sequence.is_stream_due else wait_text(sequence)
+
+    def update_busy(self):
+        """
+        Tell it when other items than before are doing their actions.
+        """
+        names = {*self.left_runs, *self.item_runs}
+        if self.live_item is not None and (self.sequence.actions or self.sequence.is_stream_due):
+            names.add(self.live_item.unique_identifier)
+        if names != self.busy_names:
+            self.busy_names = names
+            self.runs_changed.emit()
 
     def start_sequence(self, sequence, actions, is_by_hand):
         """
@@ -267,8 +352,14 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         """
         :return: Each ``Sequence`` for which the user was asked about the stream, and has not answered.
         """
-        return [sequence for sequence in (self.sequence, *(run.sequence for run in self.item_runs.values()))
-                if sequence.may_stream is None]
+        return [sequence for sequence, _ in self.waiting_runs() if sequence.may_stream is None]
+
+    def waiting_runs(self):
+        """
+        :return: Each ``Sequence`` of the service with its ``NoticeBar``, that of the live item first.
+        """
+        return [(self.sequence, self.wait_notice),
+                *((run.sequence, run.notice) for run in (*self.left_runs.values(), *self.item_runs.values()))]
 
     def test(self, actions):
         """
@@ -282,11 +373,16 @@ class ActionRunner(QtCore.QObject, RegistryProperties):
         """
         Show what the live item and the others are waiting for.
         """
+        self.update_busy()
+        self.time_changed.emit()
         if self.wait_notice is None:
             return
-        for sequence, notice in ((self.sequence, self.wait_notice),
-                                 *((run.sequence, run.notice) for run in self.item_runs.values())):
+        # What is live is not the item that these are about
+        titles = {run.sequence: run.item.get_display_title() for run in self.left_runs.values()}
+        for sequence, notice in self.waiting_runs():
             text = wait_text(sequence)
+            if text and sequence in titles:
+                text = f'{titles[sequence]}  \u2022 {text}'
             notice.label.setText(text)
             notice.setVisible(bool(text))
         asking = self.asking()

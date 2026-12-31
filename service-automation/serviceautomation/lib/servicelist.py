@@ -24,7 +24,7 @@ The entries in the menu of the service items, and showing what was chosen in the
 import html
 
 import qtawesome as qta
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 from openlp.core.common.i18n import translate
 from openlp.core.common.mixins import RegistryProperties
@@ -36,7 +36,8 @@ from .automationdialog import AutomationDialog, end_text, find_target, menu_text
 from .clock import show_time
 from .countdown import fill_item, get_countdown, make_item
 from .countdowndialog import CountdownDialog
-from .ending import actions_for, get_ending, get_start
+from .ending import Action, actions_for, get_ending, get_start
+from .rowmarks import END_ICONS, REMOVED_ICON, RowMarks
 from .sectionlist import SectionList
 from .templates import load_templates
 
@@ -110,7 +111,8 @@ class ServiceList(RegistryProperties):
         manager.toolbar.widgetForAction(self.list_action).setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.live_text, self.live_icon = manager.make_live_action.text(), manager.make_live_action.icon()
         self.action_runner.runs_changed.connect(self.show_running)
-        self.sections = SectionList()
+        self.action_runner.time_changed.connect(self.show_time_left)
+        self.sections = SectionList(self.marks_of)
         self.sections.add()
         original_repaint = manager._repaint_service_list
 
@@ -141,6 +143,7 @@ class ServiceList(RegistryProperties):
         self.list_action = self.list = self.templates_menu = None
         self.restore_menu()
         self.action_runner.runs_changed.disconnect(self.show_running)
+        self.action_runner.time_changed.disconnect(self.show_time_left)
         self.sections.remove()
         self.sections = None
         # Uncovers the class's own method
@@ -264,7 +267,7 @@ class ServiceList(RegistryProperties):
 
     def show_choices(self):
         """
-        Show when an item starts before its title, and what it does behind it.
+        Say in the tooltips what the items do by themselves. The icons for that are drawn, see marks_of().
         """
         manager = self.service_manager
         items = [entry['service_item'] for entry in manager.service_items]
@@ -273,8 +276,6 @@ class ServiceList(RegistryProperties):
         tree = manager.service_manager_list
         for position, item in enumerate(items[:tree.topLevelItemCount()]):
             row = tree.topLevelItem(position)
-            # With what other plugins show there, such as the verse order of a song
-            title = row.text(0)
             tips = [row.toolTip(0)] if row.toolTip(0) else []
             start, end = get_start(item), self.describe(item, items)
             if start is not None:
@@ -290,23 +291,46 @@ class ServiceList(RegistryProperties):
                 tips.append('<strong>{label}</strong> {text}'.format(
                     label=translate('ServiceAutomationPlugin', 'When everything is done:') if is_actions_item(item) else
                     translate('ServiceAutomationPlugin', 'When it ends:'), text=html.escape(end)))
+            self.set_spoken_text(row, item, items)
             if start is not None or end is not None or actions:
-                row.setText(0, self.row_text(item, items, title))
                 row.setToolTip(0, '<br>'.join(tips))
             if is_actions_item(item):
                 # It has no slides to choose from
                 row.takeChildren()
-                if self.action_runner.is_running(item):
-                    row.setText(0, self.row_text(item, items, title))
 
-    def row_text(self, item, items, title=None):
+    def marks_of(self, item, items):
         """
         :param item: The item.
         :param items: All items of the service.
-        :param title: What it is called without automation, when that is not just its title.
-        :return: What an item is called in the service.
+        :return: The ``RowMarks`` with what is drawn next to its title.
         """
-        text = title or item.get_display_title()
+        ending, start = get_ending(item), get_start(item)
+        end_icon, end_text = None, ''
+        if ending is not None and ending.action in actions_for(item):
+            end_icon = END_ICONS.get(ending.action)
+            if ending.action == Action.Item:
+                target = find_target(ending, items)
+                number = next((number for number, other in enumerate(items, start=1) if other is target), None)
+                end_icon, end_text = (REMOVED_ICON, '') if number is None else (end_icon, str(number))
+        return RowMarks(
+            start=show_time(start) if start is not None else '',
+            # An item that only does actions has the same icon before its title
+            has_actions=bool(get_actions(item)) and not is_actions_item(item),
+            end_icon=end_icon, end_text=end_text, busy_line=self.action_runner.busy_text(item))
+
+    def set_spoken_text(self, row, item, items):
+        """
+        Have a screen reader say what the icons mean.
+        """
+        row.setData(0, QtCore.Qt.AccessibleTextRole, self.row_text(item, items, row.text(0)))
+
+    def row_text(self, item, items, text):
+        """
+        :param item: The item.
+        :param items: All items of the service.
+        :param text: Its title, with what other plugins show there, such as the verse order of a song.
+        :return: The title and the marks in words.
+        """
         if get_start(item) is not None:
             text = f'{show_time(get_start(item))}  {text}'
         if self.action_runner.is_running(item):
@@ -319,10 +343,18 @@ class ServiceList(RegistryProperties):
 
     def show_running(self):
         """
-        Show which items are doing their actions. Drawing the whole list again would change the selection.
+        Show which items are doing their actions. Making the whole list again would change the selection.
         """
         items = [entry['service_item'] for entry in self.service_manager.service_items]
         tree = self.service_manager.service_manager_list
         for position, item in enumerate(items[:tree.topLevelItemCount()]):
-            if is_actions_item(item):
-                tree.topLevelItem(position).setText(0, self.row_text(item, items))
+            self.set_spoken_text(tree.topLevelItem(position), item, items)
+        if self.sections is not None:
+            # Their rows are higher
+            self.sections.lay_out()
+
+    def show_time_left(self):
+        """
+        Draw how long the items still wait.
+        """
+        self.service_manager.service_manager_list.viewport().update()
