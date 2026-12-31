@@ -36,6 +36,7 @@ from openlp.core.lib.plugin import PluginStatus
 from openlp.plugins.songs.lib.db import Song, init_schema as init_songs_schema
 from openlp.plugins.songs.lib.openlyricsxml import OpenLyrics
 
+from songsync.lib.common.verseorders import VerseOrder, VerseOrderStore, from_xml
 from songsync.lib.db import SongLink, init_schema as init_links_schema
 from songsync.lib.sync import CHANGES_ENDPOINT, CHECK_TIMEOUT, HEALTH_ENDPOINT, REQUEST_TIMEOUT, SERVER_ONLINE, \
     SERVER_TOKEN_REJECTED, SYNC_ENDPOINT, Change, Choice, Decision, Pending, SyncClient, SyncEngine, SyncError, \
@@ -130,7 +131,8 @@ class Instance(object):
         self.server = server
         self.name = name
         self.cursor = 0
-        self.engine = SyncEngine(self.songs, self.links, FakeClient(server, name))
+        self.orders = VerseOrderStore(folder / f'{name}-orders.json')
+        self.engine = SyncEngine(self.songs, self.links, FakeClient(server, name), self.orders)
 
     def add_song(self, file_name):
         return OpenLyrics(self.songs).xml_to_song((OPENLYRICS_PATH / file_name).read_text(encoding='utf-8'))
@@ -139,6 +141,12 @@ class Instance(object):
         song.title = title
         song.last_modified = when
         self.songs.save_object(song)
+
+    def set_orders(self, orders, when):
+        """What the Interactive Editor does: save the templates, and give the song a new date"""
+        song = self.song()
+        self.orders.save(song, orders)
+        self.edit(song, song.title, when)
 
     def titles(self):
         return sorted(song.title for song in self.songs.get_all_objects(Song))
@@ -1819,3 +1827,141 @@ def test_no_discard_when_server_lost_the_song(instance_a, instance_b, server):
 
     # THEN: The edit cannot be discarded
     assert [change.can_discard for change in seen] == [False]
+
+
+# Verse order templates of the Interactive Editor
+
+SHORT = VerseOrder('1', 'Short', 'v1 v3')
+LONG = VerseOrder('2', 'Long', 'v1 v2 v3 v1')
+
+
+def test_templates_reach_the_other_computer(instance_a, instance_b):
+    """New, edited and deleted templates all travel with their song"""
+    # GIVEN: A song that two computers have
+    _shared_song(instance_a, instance_b)
+
+    for number, orders in enumerate(([SHORT, LONG], [SHORT._replace(name='Brief', order='v3')], []), start=1):
+        # WHEN: Its templates are changed on one, and both sync
+        instance_a.set_orders(orders, datetime(2030, 1, number))
+        sent, received = instance_a.sync(), instance_b.sync()
+
+        # THEN: The other one has the same
+        assert sent.count(Change.SENT_UPDATE) == received.count(Change.RECEIVED_UPDATE) == 1
+        assert instance_b.orders.load(instance_b.song()) == orders
+
+        # WHEN: That one syncs again
+        # THEN: Receiving them was not an edit
+        assert not instance_b.sync().entries
+
+
+def test_new_song_brings_its_templates(instance_a, instance_b):
+    # GIVEN: A new song with a template
+    instance_a.add_song('Amazing Grace.xml')
+    instance_a.set_orders([SHORT], datetime(2030, 1, 1))
+
+    # WHEN: Both computers sync
+    instance_a.sync()
+    instance_b.sync()
+
+    # THEN: The other one has the template too
+    assert instance_b.orders.load(instance_b.song()) == [SHORT]
+
+
+def test_song_without_templates_is_sent_as_before(instance_a, server):
+    """Or all songs would look different to a server that has them already"""
+    # GIVEN: A song that never had a template
+    song = instance_a.add_song('Amazing Grace.xml')
+
+    # WHEN: It is synced
+    instance_a.sync()
+
+    # THEN: The server has just what OpenLP makes of it
+    (stored,) = server.songs.values()
+    assert stored['openlyrics'] == OpenLyrics(instance_a.songs).song_to_xml(song)
+
+
+def test_older_songsync_does_not_delete_templates(instance_a, instance_b, server):
+    """An older version sends songs without a word about templates"""
+    # GIVEN: A song with a template on two computers
+    _shared_song(instance_a, instance_b)
+    instance_a.set_orders([SHORT], datetime(2030, 1, 1))
+    instance_a.sync()
+    instance_b.sync()
+
+    # WHEN: One of them has an older SongSync, and edits the song
+    instance_b.engine.openlyrics = OpenLyrics(instance_b.songs)
+    instance_b.edit(instance_b.song(), 'New title', datetime(2030, 1, 2))
+    instance_b.sync()
+    (stored,) = server.songs.values()
+    assert from_xml(stored['openlyrics']) is None
+    instance_a.sync()
+
+    # THEN: The other one has the edit, and still its template
+    assert instance_a.titles() == ['New title']
+    assert instance_a.orders.load(instance_a.song()) == [SHORT]
+
+
+def test_discard_undoes_templates(instance_a, instance_b):
+    """Going back to the server's version also goes for templates, when that never had any"""
+    # GIVEN: A song that got a template here
+    _shared_song(instance_a, instance_b)
+    instance_a.set_orders([SHORT], datetime(2030, 1, 1))
+
+    # WHEN: That is discarded in the review
+    instance_a.sync(review=lambda changes: {change.uuid: Decision.DISCARD for change in changes})
+
+    # THEN: The template is gone, and there is nothing to send any more
+    assert not instance_a.orders.load(instance_a.song())
+    assert not instance_a.sync().entries
+
+
+@pytest.mark.parametrize('choice, expected', [(Choice.KEEP_MINE, [LONG]), (Choice.KEEP_THEIRS, [SHORT])])
+def test_conflicting_templates(instance_a, instance_b, choice, expected):
+    """Templates changed on two computers are a conflict of the song"""
+    # GIVEN: A song that got a different template on each computer
+    _shared_song(instance_a, instance_b)
+    instance_a.set_orders([SHORT], datetime(2030, 1, 2))
+    instance_b.set_orders([LONG], datetime(2030, 1, 1))
+    instance_a.sync()
+    (conflict,) = instance_b.sync().conflicts
+
+    # WHEN: The user chooses
+    instance_b.engine.resolve(conflict, choice)
+    instance_a.sync()
+
+    # THEN: Both computers have the templates of that version
+    assert instance_a.orders.load(instance_a.song()) == instance_b.orders.load(instance_b.song()) == expected
+
+
+def test_keeping_both_songs_keeps_both_templates(instance_a, instance_b):
+    # GIVEN: A song that got a different template on each computer
+    _shared_song(instance_a, instance_b)
+    instance_a.set_orders([SHORT], datetime(2030, 1, 2))
+    instance_b.set_orders([LONG], datetime(2030, 1, 1))
+    instance_a.sync()
+    (conflict,) = instance_b.sync().conflicts
+
+    # WHEN: The user keeps both versions
+    instance_b.engine.resolve(conflict, Choice.KEEP_BOTH)
+
+    # THEN: Each has its own template
+    orders = {song.title: instance_b.orders.load(song) for song in instance_b.songs.get_all_objects(Song)}
+    assert orders == {'Amazing Grace': [SHORT], 'Amazing Grace (b)': [LONG]}
+
+
+def test_restored_song_has_its_templates(instance_a, instance_b):
+    # GIVEN: A song with a template that was deleted everywhere
+    _shared_song(instance_a, instance_b)
+    instance_a.set_orders([SHORT], datetime(2030, 1, 1))
+    instance_a.sync()
+    instance_b.sync()
+    instance_a.songs.delete_object(Song, instance_a.song().id)
+    instance_a.sync()
+    instance_b.sync()
+
+    # WHEN: The other computer brings it back
+    (deleted,) = instance_b.engine.deleted_songs()
+    instance_b.engine.restore(deleted)
+
+    # THEN: So is its template
+    assert instance_b.orders.load(instance_b.song()) == [SHORT]

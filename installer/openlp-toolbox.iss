@@ -194,7 +194,8 @@ Type: dirifempty; Name: "{app}\plugins\pluginupdates"
 Source: "{#SongSelectSource}\*"; DestDir: "{app}\plugins\songselect"; Components: songselect; Check: RemovesCode('songselect'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#EditorSource}\*"; DestDir: "{app}\plugins\interactiveeditor"; Components: interactiveeditor; Check: RemovesCode('interactiveeditor'); Excludes: "__pycache__,*.pyc,\lib\common"; Flags: recursesubdirs ignoreversion
 Source: "{#CommonSource}\*"; DestDir: "{app}\plugins\interactiveeditor\lib\common"; Components: interactiveeditor; Check: RemovesCode('interactiveeditor'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
-Source: "{#SongSyncSource}\*"; DestDir: "{app}\plugins\songsync"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
+Source: "{#SongSyncSource}\*"; DestDir: "{app}\plugins\songsync"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc,\lib\common"; Flags: recursesubdirs ignoreversion
+Source: "{#CommonSource}\*"; DestDir: "{app}\plugins\songsync\lib\common"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#WpsOfficeSource}\*"; DestDir: "{app}\plugins\wpsoffice"; Components: wpsoffice; Check: RemovesCode('wpsoffice'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#ServiceAutomationSource}\*"; DestDir: "{app}\plugins\serviceautomation"; Components: serviceautomation; Check: RemovesCode('serviceautomation'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#TweaksSource}\*"; DestDir: "{app}\plugins\tweaks"; Components: tweaks; Check: RemovesCode('tweaks'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion

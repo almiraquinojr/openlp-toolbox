@@ -273,6 +273,8 @@ class ServiceList(RegistryProperties):
         tree = manager.service_manager_list
         for position, item in enumerate(items[:tree.topLevelItemCount()]):
             row = tree.topLevelItem(position)
+            # With what other plugins show there, such as the verse order of a song
+            title = row.text(0)
             tips = [row.toolTip(0)] if row.toolTip(0) else []
             start, end = get_start(item), self.describe(item, items)
             if start is not None:
@@ -289,19 +291,22 @@ class ServiceList(RegistryProperties):
                     label=translate('ServiceAutomationPlugin', 'When everything is done:') if is_actions_item(item) else
                     translate('ServiceAutomationPlugin', 'When it ends:'), text=html.escape(end)))
             if start is not None or end is not None or actions:
-                row.setText(0, self.row_text(item, items))
+                row.setText(0, self.row_text(item, items, title))
                 row.setToolTip(0, '<br>'.join(tips))
             if is_actions_item(item):
                 # It has no slides to choose from
                 row.takeChildren()
                 if self.action_runner.is_running(item):
-                    row.setText(0, self.row_text(item, items))
+                    row.setText(0, self.row_text(item, items, title))
 
-    def row_text(self, item, items):
+    def row_text(self, item, items, title=None):
         """
+        :param item: The item.
+        :param items: All items of the service.
+        :param title: What it is called without automation, when that is not just its title.
         :return: What an item is called in the service.
         """
-        text = item.get_display_title()
+        text = title or item.get_display_title()
         if get_start(item) is not None:
             text = f'{show_time(get_start(item))}  {text}'
         if self.action_runner.is_running(item):

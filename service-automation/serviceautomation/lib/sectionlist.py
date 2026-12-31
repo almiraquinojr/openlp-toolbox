@@ -261,15 +261,26 @@ class SectionList(QtCore.QObject, RegistryProperties):
         entries = self.service_manager.service_items
         return get_heading(entries[index.row()]['service_item']) if index.row() < len(entries) else None
 
+    def heading_font(self, is_bold=True):
+        """
+        The font of the list. Its name and size are set, or a painter would use those of the application, which OpenLP
+        enlarges on a screen with scaling.
+
+        :param is_bold: Whether it is for the title.
+        """
+        font, info = QtGui.QFont(self.tree.font()), QtGui.QFontInfo(self.tree.font())
+        font.setFamily(info.family())
+        font.setPointSizeF(info.pointSizeF())
+        font.setBold(is_bold)
+        return font
+
     def heading_height(self, index):
         """
         :return: How high the heading in this row is, or 0.
         """
         if self.heading_at(index) is None:
             return 0
-        font = QtGui.QFont(self.tree.font())
-        font.setBold(True)
-        return QtGui.QFontMetrics(font).height() + 4
+        return QtGui.QFontMetrics(self.heading_font()).height() + 4
 
     def is_folded_away(self, index):
         """
@@ -356,13 +367,11 @@ class SectionList(QtCore.QObject, RegistryProperties):
         painter.setBrush(QtCore.Qt.white)
         painter.drawPolygon(QtGui.QPolygonF([middle + QtCore.QPointF(x, y) for x, y in points]))
         text = self.count_text(section)
-        painter.setFont(self.tree.font())
+        painter.setFont(self.heading_font(is_bold=False))
         width = painter.fontMetrics().horizontalAdvance(text)
         painter.drawText(self.mirrored(QtCore.QRect(rect.right() - width - 8, rect.top(), width + 4, rect.height())),
                          QtCore.Qt.AlignCenter, text)
-        font = QtGui.QFont(self.tree.font())
-        font.setBold(True)
-        painter.setFont(font)
+        painter.setFont(self.heading_font())
         room = QtCore.QRect(21, rect.top(), max(rect.width() - 21 - width - 16, 0), rect.height())
         title = painter.fontMetrics().elidedText(section.title, QtCore.Qt.ElideRight, room.width())
         painter.drawText(self.mirrored(room), int(QtWidgets.QStyle.visualAlignment(

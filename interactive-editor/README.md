@@ -69,6 +69,31 @@ An empty line always splits the slide, so a verse that has empty lines *within* 
 saved from the interactive editor. A song with verse labels the editor cannot show (such as `V1a`) stays in the verse
 list.
 
+## Verse order templates
+
+A song can have more orders than its own, each with a name, such as *Short* or *Communion*. You make them in the song
+editor, in both modes, and choose one in the service.
+
+**In the song editor**, the list next to *Verse order* has *Song's Own Order* and the templates of the song:
+
+- The buttons at the end of the line make a template from the order that is shown, rename it and delete it.
+- Type the order as usual, or press the parts of the song under it. The minus button removes the last one.
+- *Save* keeps the templates and *Cancel* does not. A template with a part that is not in the lyrics cannot be saved.
+  *Save & Preview* does not save them yet.
+
+**In the service**, right-click the song and choose one under *Verse Order*. Its name is shown behind the title. Only that
+item changes: the same song can be in the service again in another order. When the song is live, it stays on the slide with
+the same words, or goes to the first slide when those are not in the new order.
+
+- The service file has what was chosen, so it opens the same on a computer without the templates.
+- When you edit a song from the service, the editor opens with the order it has there. The song's own order is in the
+  list too, but a change of that only shows in the service for songs that use it.
+- When you edit a template, the songs in the open service that use it change too. When you delete it, they go back to the
+  song's own order.
+- [SongSync](../songsync/README.md) 0.6.0 or later sends the templates to your other computers, with the song.
+- They are kept in `<data folder>/interactive_editor/verse_orders.json`, as OpenLP's database has room for one order. A
+  copy of a song made with OpenLP's *Clone* has none.
+
 ## Custom slides
 
 Edit custom slides and use the *Slide List | Interactive* switch next to the title. The mode used last is remembered apart

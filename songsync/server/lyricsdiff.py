@@ -166,9 +166,15 @@ def _whole_verse(part, where, kind, lines):
     return Edit(part, where, [[(kind, line)] for line in lines if line])
 
 
+def _templates(root):
+    """The verse order templates, which are the plugins' own addition to OpenLyrics, as ``{name: order}``."""
+    return {template.get('name', ''): ' '.join((template.text or '').split())
+            for template in _find_all(root, 'properties', 'verseOrderTemplates', 'template')}
+
+
 def compare_songs(old_xml, new_xml, old_title, new_title):
     """
-    Return the :class:`Edit` for each part that differs: title, verses, verse order and authors. The list is empty
+    Return the :class:`Edit` for each part that differs: title, verses, verse orders and authors. The list is empty
     when only something else changed, and None when the lyrics cannot be compared.
     """
     old, new = _parse(old_xml), _parse(new_xml)
@@ -193,4 +199,8 @@ def compare_songs(old_xml, new_xml, old_title, new_title):
                          for root in (old, new))
         if before != after:
             edits.append(Edit(part, '', _compare_line(before, after)))
+    before, after = _templates(old), _templates(new)
+    for name in {**before, **after}:
+        if before.get(name) != after.get(name):
+            edits.append(Edit(f'Verse order "{name}"', '', _compare_line(before.get(name, ''), after.get(name, ''))))
     return edits

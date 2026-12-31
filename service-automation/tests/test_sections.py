@@ -206,6 +206,22 @@ def test_rows_are_items(service):
     assert heading_row > row and service.heights() == [row, heading_row, row, heading_row, heading_row, row]
 
 
+def test_heading_on_a_screen_with_scaling(service, monkeypatch):
+    """OpenLP enlarges the font of the application there, but not the one of the list"""
+    # GIVEN: A list with the font that Qt has for lists, in which nothing was set
+    monkeypatch.setattr(service.tree, 'font', QtGui.QFont, raising=False)
+    place = service.list.heading_rect(1)
+    before = service.tree.viewport().grab(place).toImage()
+
+    # WHEN: What it is drawn on has a larger one
+    font = QtGui.QFont()
+    font.setPointSizeF(font.pointSizeF() * 4)
+    service.tree.viewport().setFont(font)
+
+    # THEN: The heading looks the same
+    assert service.tree.viewport().grab(place).toImage() == before
+
+
 def test_clicking_a_heading_folds_the_section(service):
     # GIVEN: A selected item, and one with its slides shown
     service.select('a')

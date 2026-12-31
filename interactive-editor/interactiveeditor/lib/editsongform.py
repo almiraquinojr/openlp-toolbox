@@ -25,6 +25,7 @@ import logging
 import re
 
 from PyQt5 import QtCore, QtWidgets
+from sqlalchemy.sql import func
 
 from openlp.core.common.i18n import translate
 from openlp.core.lib.ui import critical_error_message_box
@@ -32,11 +33,14 @@ from openlp.plugins.songs.forms.editsongform import EditSongForm
 from openlp.plugins.songs.lib import VerseType
 
 from .backgrounds import SONGS, split_verse
+from .common.verseorders import VerseOrderStore
 from .editorform import InteractiveModeMixin
 from .icons import editor_icon
 from .interactiveeditor import InteractiveEditorWidget
 from .lyricsformatting import TAG_TOKEN
 from .previewlink import SongPreviewLink
+from .serviceorders import update_service
+from .verseorderbar import VerseOrderBar
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +65,12 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
     geometry_setting = 'interactive_editor/window'
     split_setting = 'interactive_editor/lyrics split'
     backgrounds_kind = SONGS
+    # The verse order templates. None when the form is OpenLP's own
+    verse_order_bar = None
+    # The templates as they were saved last
+    _saved_orders = ()
+    # The template that the song has in the service, when it is edited from there
+    order_in_use = None
 
     def __init__(self, media_item, parent, manager):
         """
@@ -111,7 +121,12 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         layout.removeWidget(self.verse_order_edit)
         layout.addWidget(self.mode_stack, 3, 0, 1, 3)
         layout.addWidget(self.verse_order_label, 4, 0)
-        layout.addWidget(self.verse_order_edit, 4, 1, 1, 2)
+        self.verse_order_bar = VerseOrderBar(self.lyrics_tab, self.verse_order_edit, self._extract_verse_order)
+        self.verse_order_bar.own_order_edited.connect(self.on_verse_order_text_changed)
+        layout.addWidget(self.verse_order_bar, 4, 1, 1, 2)
+        # Next to the first line
+        self.verse_order_label.setFixedHeight(self.verse_order_edit.sizeHint().height())
+        layout.setAlignment(self.verse_order_label, QtCore.Qt.AlignmentFlag.AlignTop)
         # The stack spans all columns, which would otherwise widen the one with the labels
         layout.setColumnStretch(1, 1)
         self.interactive_editor.interactiveDataChanged.connect(self._on_interactive_data_changed)
@@ -265,7 +280,7 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
             if self._reject_unlabelled_text():
                 return False
             self._write_to_list()
-        return super()._validate_song()
+        return super()._validate_song() and self._validate_templates()
 
     def on_preview(self, button):
         """
@@ -286,6 +301,7 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         """
         super().load_song(song_id, preview)
         self._load_backgrounds(song_id, self.song.title)
+        self._load_templates()
         self._link_preview(SongPreviewLink, preview)
 
     def new_song(self):
@@ -294,6 +310,7 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         """
         super().new_song()
         self._backgrounds = []
+        self._load_templates()
 
     def save_song(self, preview=False):
         """
@@ -303,6 +320,58 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         """
         super().save_song(preview)
         self._save_backgrounds(self.song.id, self.song.title)
+        if not preview:
+            # (OpenLP does not check the song before a preview)
+            self._save_templates()
+
+    # ---- Verse order templates -----------------------------------------------------------------------------------
+
+    def _load_templates(self):
+        """
+        Show the templates of the song. A new song has none.
+        """
+        self._saved_orders = []
+        if not self.verse_order_bar:
+            return
+        try:
+            self._saved_orders = VerseOrderStore().load(self.song) or [] if self.song else []
+        except Exception:
+            log.exception('Could not load the verse order templates')
+        self.verse_order_bar.set_orders(self._saved_orders, self.order_in_use)
+
+    def _validate_templates(self):
+        """
+        Whether the templates only have verses that the song has. When not, the user is told.
+        """
+        if not self.verse_order_bar:
+            return True
+        # (OpenLP's list, which is up to date by now)
+        is_valid = self.verse_order_bar.validate([item.data(QtCore.Qt.ItemDataRole.UserRole)
+                                                  for item in self._verse_items()])
+        if not is_valid:
+            self.song_tab_widget.setCurrentWidget(self.lyrics_tab)
+        return is_valid
+
+    def _save_templates(self):
+        """
+        Save the templates when they were changed, and bring the service up to date.
+        """
+        if not self.verse_order_bar:
+            return
+        orders = self.verse_order_bar.get_orders()
+        if orders == self._saved_orders:
+            return
+        try:
+            VerseOrderStore().save(self.song, orders)
+            self._saved_orders = orders
+            # The database does not see this edit, but SongSync has to: it sends songs with a new date
+            self.song.last_modified = func.now()
+            self.manager.save_object(self.song)
+            update_service(self.song.id, orders)
+        except Exception:
+            log.exception('Could not save the verse order templates')
+            critical_error_message_box(message=translate(
+                'InteractiveEditorPlugin', 'The song was saved, but not its verse order templates.'))
 
     # ---- Verse order and warnings --------------------------------------------------------------------------------
 
@@ -322,6 +391,9 @@ class InteractiveEditSongForm(InteractiveModeMixin, EditSongForm):
         super().on_verse_order_text_changed(text)
         if not self.has_interactive_mode:
             return
+        # OpenLP also calls this when the lyrics change
+        self.verse_order_bar.set_sections(self._section_verse_defs() if self.is_interactive else [
+            item.data(QtCore.Qt.ItemDataRole.UserRole) for item in self._verse_items()])
         if self.is_interactive:
             in_order = self._extract_verse_order(self.verse_order_edit.text())
             sections = self._section_verse_defs()
