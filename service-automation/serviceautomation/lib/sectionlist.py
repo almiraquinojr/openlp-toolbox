@@ -31,6 +31,7 @@ from openlp.core.common.mixins import RegistryProperties
 from openlp.core.lib.ui import create_widget_action
 from openlp.core.ui.servicemanager import ServiceManagerList
 
+from .rowmarks import draw_row, drawing_font
 from .sections import COLOURS, Keeper, Order, Section, get_heading, keepers, next_colour, section_at
 
 ICON = 'mdi.format-list-text'
@@ -100,7 +101,10 @@ class SectionDelegate(QtWidgets.QStyledItemDelegate):
         selects the item that it goes to.
         """
         size = super().sizeHint(option, index)
-        height = 0 if self.view.is_folded_away(index) else size.height()
+        marks = self.view.marks_at(index)
+        # The second line
+        extra = option.fontMetrics.height() if marks is not None and marks.is_busy else 0
+        height = 0 if self.view.is_folded_away(index) else size.height() + extra
         return QtCore.QSize(size.width(), height + self.view.heading_height(index))
 
     def paint(self, painter, option, index):
@@ -116,7 +120,12 @@ class SectionDelegate(QtWidgets.QStyledItemDelegate):
         if not self.view.is_folded_away(index):
             row = QtWidgets.QStyleOptionViewItem(option)
             row.rect = option.rect.adjusted(0, heading_height, 0, 0)
-            super().paint(painter, row, index)
+            marks = self.view.marks_at(index)
+            if marks is None:
+                super().paint(painter, row, index)
+            else:
+                self.initStyleOption(row, index)
+                draw_row(painter, row, marks)
         painter.restore()
 
 
@@ -124,11 +133,14 @@ class SectionList(QtCore.QObject, RegistryProperties):
     """
     Adds sections to OpenLP's list of the service.
     """
-    def __init__(self):
+    def __init__(self, marks_of):
         """
         Prepare it. Nothing changes before ``add()``.
+
+        :param marks_of: Called with a ``ServiceItem`` and all items, for the ``RowMarks`` of its row.
         """
         super().__init__()
+        self.marks_of = marks_of
         self.keeper = Keeper()
         self.tree = self.service_manager.service_manager_list
         # The ids of the sections that are folded
@@ -261,16 +273,22 @@ class SectionList(QtCore.QObject, RegistryProperties):
         entries = self.service_manager.service_items
         return get_heading(entries[index.row()]['service_item']) if index.row() < len(entries) else None
 
+    def marks_at(self, index):
+        """
+        :return: The ``RowMarks`` of this row, or None for a slide.
+        """
+        items = self.items
+        if index.parent().isValid() or index.row() >= len(items):
+            return None
+        return self.marks_of(items[index.row()], items)
+
     def heading_font(self, is_bold=True):
         """
-        The font of the list. Its name and size are set, or a painter would use those of the application, which OpenLP
-        enlarges on a screen with scaling.
+        The font of the list, to draw with.
 
         :param is_bold: Whether it is for the title.
         """
-        font, info = QtGui.QFont(self.tree.font()), QtGui.QFontInfo(self.tree.font())
-        font.setFamily(info.family())
-        font.setPointSizeF(info.pointSizeF())
+        font = drawing_font(self.tree)
         font.setBold(is_bold)
         return font
 
