@@ -24,7 +24,7 @@ Drives a real OpenLP 3.1.x, started from source with the plugin installed, throu
     python tests/openlp_session.py
 
 It uses the same OpenLP checkout as the tests, and its own temporary data folder and settings, so it does not touch an
-installed OpenLP's. OpenLP must not be running. Windows show up on the screen while it runs (about 40 seconds).
+installed OpenLP's, which can be running. Windows show up on the screen while it runs (about 40 seconds).
 The screenshots are kept when SESSION_SCREENSHOTS names a folder.
 """
 import faulthandler
@@ -80,19 +80,24 @@ SHOWN_BACKGROUND = """
 results = []
 
 
-def start():
-    """Run this file again in OpenLP's process, in a sandbox."""
+def start(script=__file__, plugins=(PROJECT / 'interactiveeditor',)):
+    """
+    Run a script again in OpenLP's process, in a sandbox.
+
+    :param script: The script, which calls main() when there is a sandbox
+    :param plugins: The folders of the plugins that OpenLP gets
+    """
     openlp_src = Path(os.environ.get('OPENLP_SRC', REPO / '.openlp')).resolve()
     sandbox = Path(tempfile.mkdtemp(prefix='openlp-session-'))
     try:
         (sandbox / 'portable' / 'Data').mkdir(parents=True)
         (sandbox / 'portable' / 'Other').mkdir()
         (sandbox / 'portable' / 'Data' / 'OpenLP.ini').write_text(SETTINGS)
-        copy_plugin(PROJECT / 'interactiveeditor',
-                    sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / 'interactiveeditor')
+        for plugin in plugins:
+            copy_plugin(plugin, sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / plugin.name)
         env = dict(os.environ, SESSION_SANDBOX=str(sandbox), APPDATA=str(sandbox / 'home'),
                    LOCALAPPDATA=str(sandbox / 'home'), PYTHONPATH=str(openlp_src), PYTHONUNBUFFERED='1')
-        code = subprocess.run([sys.executable, '-W', 'ignore', __file__], env=env, timeout=TIME_LIMIT + 15).returncode
+        code = subprocess.run([sys.executable, '-W', 'ignore', script], env=env, timeout=TIME_LIMIT + 15).returncode
         if os.environ.get('SESSION_SCREENSHOTS'):
             for picture in sandbox.glob('*.png'):
                 shutil.copy(picture, os.environ['SESSION_SCREENSHOTS'])
@@ -107,9 +112,9 @@ def out_of_time():
     os._exit(9)
 
 
-def check(ok, what):
+def check(ok, what, found=''):
     results.append(bool(ok))
-    print(('ok    ' if ok else 'FAIL  ') + what, flush=True)
+    print(('ok    ' if ok else f'FAIL  {found} ') + what, flush=True)
 
 
 def pump(seconds):
@@ -581,7 +586,7 @@ def main():
     timer.daemon = True
     timer.start()
     from PyQt5 import QtCore, QtWidgets
-    from openlp.core import app
+    from openlp.core import app, server
 
     def message_box(_parent, title, text, *args, **kwargs):
         print('      message: {title}: {text}'.format(title=title, text=text.splitlines()[0]), flush=True)
@@ -594,6 +599,13 @@ def main():
         QtCore.QTimer.singleShot(0, scenario)
         return QtWidgets.QApplication.exec()
     app.OpenLP.exec = exec_with_scenario
+
+    class OwnServer(server.Server):
+        """By which OpenLP finds out that it is running already: not together with an installed one"""
+        def __init__(self):
+            super().__init__()
+            self.id = f'OpenLPSession{os.getpid()}'
+    app.Server = OwnServer
     sys.argv = ['openlp', '-p', '-P', SANDBOX + '/portable', '-w', '-l', 'warning']
     app.main()
 

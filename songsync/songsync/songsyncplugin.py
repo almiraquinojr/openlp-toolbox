@@ -55,7 +55,7 @@ from .lib.sync import CHECK_TIMEOUT, Change, Stage, SyncClient, SyncEngine, Sync
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.5.0'
+__version__ = '0.6.0'
 
 # The 3.1.x releases this plugin is for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)

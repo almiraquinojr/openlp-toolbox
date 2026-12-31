@@ -6,7 +6,7 @@ build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP
 | Plugin | What it does |
 |--------|--------------|
 | [SongSelect in Your Browser](songselect/README.md) | Imports songs from CCLI SongSelect through your normal browser, as signing in no longer works in OpenLP 3.1.x's own window. Also helps to find the CCLI numbers your songs do not have yet. |
-| [Interactive Editor](interactive-editor/README.md) | Adds a mode to the editors of songs and custom slides with all text at once, next to the slides it makes. Each slide can have a background of its own. |
+| [Interactive Editor](interactive-editor/README.md) | Adds a mode to the editors of songs and custom slides with all text at once, next to the slides it makes. Each slide can have a background of its own, and each song more than one verse order, to choose from in the service. |
 | [SongSync](songsync/README.md) | Keeps the song libraries of several computers in step, through a [server](songsync/server/README.md). |
 | [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. For Windows; [Linux](wps-office/README.md#linux) is new, and installed by hand. |
 | [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown, and actions for an item that goes live, such as switching the scene in OBS. The service can also have sections with a name and a colour. |
@@ -92,6 +92,8 @@ With OpenLP closed:
 
 - `.venv\Scripts\python tests\openlp_session.py` starts a real OpenLP with the first three plugins, in a temporary folder, and
   imports a song. `interactive-editor\tests\openlp_session.py` does the same for editing one, and custom slides.
+  `interactive-editor\tests\verse_order_session.py` chooses verse order templates in a service, together with Service
+  Automation and Tweaks.
 - `.venv\Scripts\python wps-office\tests\openlp_session.py <presentation>` does so for showing a presentation with WPS
   Office, which must be installed and closed. The show is on the screen for some seconds.
 - `.venv\Scripts\python service-automation\tests\openlp_session.py <video> <OpenLP.exe>` plays a service that goes on by itself in an
@@ -119,7 +121,7 @@ To build the Windows installer, install [Inno Setup 6](https://jrsoftware.org/is
 
 What several plugins use is in `common/common`: the windows, fields, blocks and canvas of the designers, the switch between OpenLP's editors
 and those of plugins, and the list of what is in
-OpenLP's libraries. In the repository, `lib/common` of a plugin only refers to it. The installers and
+OpenLP's libraries, and the verse order templates that SongSync sends. In the repository, `lib/common` of a plugin only refers to it. The installers and
 `installer/build_updates.py` put a copy there, so that each plugin works, and is updated, without the others. To use a
 plugin from the repository in OpenLP, copy it with `python installer/bundle.py stage-designer/stagedesigner <new folder>`.
 

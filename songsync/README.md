@@ -85,6 +85,11 @@ changed, shows the conflict) and *Could not import* (the server's OpenLyrics XML
 - **Identity.** Each song gets a UUID, stored in the plugin's own database
   (`<data folder>/songsync/songsync.sqlite`). OpenLP's song database is not altered. Songs with the same local
   id on two computers stay separate songs.
+- **Verse order templates.** The [templates of the Interactive Editor](../interactive-editor/README.md#verse-order-templates)
+  travel with their song, inside its XML, so any server can store them. Changing one is an edit of the song, with the
+  same review and conflicts. A computer without the Interactive Editor keeps them for the others. Update SongSync to 0.6.0
+  on every computer: an older version sends an edited song without its templates. Computers that have them already
+  keep them, but others do not get them until the song is edited on one that has them.
 - **Reviewing.** *Review Changes* lists what this computer is about to send. Select a song to compare the server's
   version (left) with this computer's (right). Choose with the icons next to each song, or for *All songs* with the
   buttons above the list, where a legend explains them; the chosen one is highlighted:

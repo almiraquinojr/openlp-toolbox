@@ -46,6 +46,7 @@ except ImportError:
 from PyQt5 import QtCore  # noqa: E402
 
 from openlp.core.app import OpenLP  # noqa: E402
+from openlp.core.common.applocation import AppLocation  # noqa: E402
 from openlp.core.common.registry import Registry  # noqa: E402
 from openlp.core.common.settings import Settings  # noqa: E402
 from openlp.core.state import State  # noqa: E402
@@ -57,6 +58,15 @@ def qapp(qtbot):
     app = OpenLP()
     yield app
     del app
+
+
+@pytest.fixture(autouse=True)
+def data_folder(tmp_path, monkeypatch):
+    """A temporary data folder, so that no test touches the one of an installed OpenLP."""
+    folder = tmp_path / 'data'
+    folder.mkdir()
+    monkeypatch.setattr(AppLocation, 'get_data_path', staticmethod(lambda: folder))
+    return folder
 
 
 @pytest.fixture

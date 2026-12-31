@@ -2883,3 +2883,24 @@ def test_adding_an_item_from_a_template(openlp, settings):
     item = openlp.manager.service_items[4]['service_item']
     assert is_actions_item(item) and get_actions(item) == [STREAM, wait(5), camera()]
     assert row_text(openlp, 4) == 'Go on air  \u2022 3 actions'
+
+
+def test_text_of_other_plugins_stays_in_the_list(openlp, monkeypatch):
+    """The Interactive Editor shows the verse order of a song behind its title"""
+    # GIVEN: Another plugin that adds to the titles in the service, and an item with an action
+    original = ServiceManager._repaint_service_list
+    set_actions(openlp.items[1], [camera()])
+    monkeypatch.delattr(openlp.manager, '_repaint_service_list')
+
+    def repaint(manager):
+        result = original(manager)
+        manager.service_manager_list.topLevelItem(1).setText(0, 'Slides  \u2022 Short')
+        return result
+    monkeypatch.setattr(ServiceManager, '_repaint_service_list', repaint)
+
+    # WHEN: The list is drawn, and the plugin adds what the items do
+    openlp.manager.repaint_service_list(0, -1)
+    openlp.plugin.service_list.show_choices()
+
+    # THEN: Both are there
+    assert row_text(openlp, 1) == 'Slides  \u2022 Short  \u2022 1 action'

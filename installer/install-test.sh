@@ -98,7 +98,7 @@ source_of() {
     esac
 }
 mkdir "$sandbox/sources"
-for name in interactiveeditor stagedesigner themedesigner; do
+for name in interactiveeditor songsync stagedesigner themedesigner; do
     "$python" "$repo/installer/bundle.py" "$(source_of "$name")" "$sandbox/sources/$name"
 done
 # Exactly these plugins and Toolbox Updates are there, each with exactly the files of the repository
