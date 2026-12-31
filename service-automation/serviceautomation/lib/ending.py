@@ -33,6 +33,8 @@ from .actionsitem import is_actions_item, mark_actions_item
 from .clock import is_time
 from .countdown import KEY as COUNTDOWN_KEY
 from .countdown import Countdown, get_countdown, set_countdown, use_own_theme
+from .sections import KEY as SECTION_KEY
+from .sections import Section, get_heading, keepers, set_heading
 
 log = logging.getLogger(__name__)
 
@@ -154,8 +156,8 @@ def set_start(item, start):
 
 def keep_in_service_files():
     """
-    Have service items save and load their ending, start, actions and countdown, and keep all but the last when they
-    are edited. This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
+    Have service items save and load their ending, start, actions, section and countdown, and keep all but the last when
+    they are edited. This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
     """
     if hasattr(ServiceItem.get_service_repr, KEY):
         return
@@ -163,6 +165,8 @@ def keep_in_service_files():
     original_merge, original_update_theme = ServiceItem.merge, ServiceItem.update_theme
 
     def get_service_repr(self, lite_save):
+        for keeper in keepers:
+            keeper.pass_on()
         data = original_save(self, lite_save)
         ending = get_ending(self)
         if ending is not None:
@@ -175,6 +179,8 @@ def keep_in_service_files():
             data['header'][ACTIONS_ITEM_KEY] = True
         if get_countdown(self) is not None:
             data['header'][COUNTDOWN_KEY] = get_countdown(self).to_dict()
+        if get_heading(self) is not None:
+            data['header'][SECTION_KEY] = get_heading(self).to_dict()
         return data
 
     def set_from_service(self, service_item, *args, **kwargs):
@@ -183,6 +189,7 @@ def keep_in_service_files():
         setattr(self, KEY, Ending.from_dict(header.get(KEY)))
         set_start(self, header.get(START_KEY))
         set_actions(self, load_actions(header.get(ACTIONS_KEY)))
+        set_heading(self, Section.from_dict(header.get(SECTION_KEY)))
         if self.is_text():
             mark_actions_item(self, header.get(ACTIONS_ITEM_KEY))
             set_countdown(self, Countdown.from_dict(header.get(COUNTDOWN_KEY)))
@@ -194,6 +201,7 @@ def keep_in_service_files():
         setattr(self, KEY, get_ending(other))
         set_start(self, get_start(other))
         set_actions(self, get_actions(other))
+        set_heading(self, get_heading(other))
 
     def update_theme(self, theme):
         # "Change Item Theme" in the menu of the item

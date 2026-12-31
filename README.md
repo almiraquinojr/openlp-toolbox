@@ -9,7 +9,7 @@ build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP
 | [Interactive Editor](interactive-editor/README.md) | Adds a mode to the editors of songs and custom slides with all text at once, next to the slides it makes. Each slide can have a background of its own. |
 | [SongSync](songsync/README.md) | Keeps the song libraries of several computers in step, through a [server](songsync/server/README.md). |
 | [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. For Windows; [Linux](wps-office/README.md#linux) is new, and installed by hand. |
-| [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown, and actions for an item that goes live, such as switching the scene in OBS. |
+| [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown, and actions for an item that goes live, such as switching the scene in OBS. The service can also have sections with a name and a colour. |
 | [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a video loops, or between songs with the same background video; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
 | [Stage Designer](stage-designer/README.md) | Makes stage views on a canvas, for the band, the speaker or a stream in OBS, without code. Also sends a message or a timer to the stage, and has a code editor. |
 | [Theme Designer](theme-designer/README.md) | Makes and edits themes on a canvas that shows them as they will be on the screen. Adds areas of your own to them, such as the Bible reference, the authors, a logo or a clock. |
@@ -96,6 +96,7 @@ With OpenLP closed:
   Office, which must be installed and closed. The show is on the screen for some seconds.
 - `.venv\Scripts\python service-automation\tests\openlp_session.py <video> <OpenLP.exe>` plays a service that goes on by itself in an
   installed OpenLP on Windows, with a video of 3 to 4 seconds.
+  `service-automation\tests\sections_session.py <OpenLP.exe>` uses the sections of a service there.
 - `.venv\Scripts\python tweaks\tests\openlp_session.py <video> <OpenLP.exe>` plays a short video in an installed OpenLP on
   Windows, as a theme's background and from the Media library, and looks at the screen for black in between.
   `tweaks\tests\service_session.py` edits songs and custom slides that are in the service, in an OpenLP from source.
