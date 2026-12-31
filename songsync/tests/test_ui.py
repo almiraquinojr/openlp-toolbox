@@ -37,6 +37,7 @@ from songsync.lib.progressdialog import ProgressDialog
 from songsync.lib.reportdialog import SyncReportDialog, format_time
 from songsync.lib.restoredialog import RestoreDialog
 from songsync.lib.reviewdialog import ReviewDialog
+from songsync.lib.common.verseorders import VerseOrder, add_to_xml
 from songsync.lib.songdiff import ADDED, CHANGED, REMOVED, SAME, compare_songs, parse_song, verse_label
 from songsync.lib.sync import Change, Choice, Conflict, Decision, LocalChange, LogEntry, Stage, SyncError, \
     SyncReport
@@ -1202,3 +1203,18 @@ def test_close_review_cancelled_keeps_openlp_open(settings, state, entries, show
 
     # THEN: What was received is shown, when there was something
     assert show_report.called is shown
+
+
+def test_compare_shows_templates():
+    """Without this, a song of which only a template changed would look the same on both sides"""
+    # GIVEN: Two versions of a song that only differ in their verse order templates
+    def version(*orders):
+        return add_to_xml(song_xml(), [VerseOrder(name, name, order) for name, order in orders])
+
+    # WHEN: They are compared
+    rows = compare_songs(version(('Same', 'v1'), ('Short', 'v1'), ('Old', 'c1')),
+                         version(('Same', 'v1'), ('Short', 'v1 c1')))
+
+    # THEN: What changed is shown with its name
+    assert [row.left for row in rows if row.kind == 'section'] == ['Verse order "Short"', 'Verse order "Old"']
+    assert lines(rows) == [('v1', 'v1 c1', CHANGED), ('c1', '', REMOVED)]

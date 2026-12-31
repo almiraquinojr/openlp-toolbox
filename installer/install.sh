@@ -68,7 +68,7 @@ summary_of() {
         songselect) echo 'import songs from CCLI SongSelect' ;;
         interactiveeditor) echo 'edit songs and custom slides next to how they look' ;;
         songsync) echo 'keep songs the same on several computers' ;;
-        serviceautomation) echo 'start items at a time or after another one, and a countdown' ;;
+        serviceautomation) echo 'start items at a time or after another one, switch OBS scenes, and a countdown' ;;
         tweaks) echo 'small corrections of OpenLP, to choose from' ;;
         stagedesigner) echo 'make stage views for the band, the speaker or a stream' ;;
         themedesigner) echo 'make themes on a canvas, as they will be on the screen' ;;

@@ -23,9 +23,9 @@ Starts a real OpenLP 3.1.x from source with this plugin, and shows a presentatio
 
     .venv\\Scripts\\python wps-office\\tests\\openlp_session.py "C:\\path\\to\\a presentation.pptx"
 
-It needs Windows with WPS Office, and a presentation of at least three slides that are not hidden. OpenLP runs in a
-temporary folder, with its own settings and data. OpenLP and WPS must not be running. The show is on the screen for a
-few seconds. It takes about 40 seconds.
+It needs Windows or Linux with WPS Office, and a presentation of at least three slides that are not hidden. OpenLP runs
+in a temporary folder, with its own settings and data. OpenLP must not be running, and on Windows WPS neither. The show
+is on the screen for a few seconds. It takes about 40 seconds.
 """
 import base64
 import faulthandler
@@ -69,12 +69,16 @@ def start(deck):
         shutil.copy(deck, sandbox / 'second deck.pptx')
         with zipfile.ZipFile(sandbox / 'second deck.pptx', 'a') as second:
             second.comment = b'second'   # Another hash: OpenLP knows files by theirs
-        shutil.copytree(REPO / 'wps-office' / 'wpsoffice',
-                        sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / 'wpsoffice',
+        data = sandbox / 'home' / 'openlp'
+        if sys.platform == 'win32':
+            data /= 'data'
+        shutil.copytree(REPO / 'wps-office' / 'wpsoffice', data / 'contrib' / 'plugins' / 'wpsoffice',
                         ignore=shutil.ignore_patterns('__pycache__'))
-        # WPS keeps the real APPDATA: Windows starts it, not OpenLP
+        # WPS keeps the real APPDATA: Windows starts it, not OpenLP. On Linux its settings are elsewhere.
         env = dict(os.environ, SESSION_SANDBOX=str(sandbox), APPDATA=str(sandbox / 'home'),
-                   LOCALAPPDATA=str(sandbox / 'home'), PYTHONPATH=str(openlp_src), PYTHONUNBUFFERED='1')
+                   LOCALAPPDATA=str(sandbox / 'home'), XDG_DATA_HOME=str(sandbox / 'home'),
+                   PYTHONPATH=os.pathsep.join([str(openlp_src), os.environ.get('PYTHONPATH', '')]),
+                   PYTHONUNBUFFERED='1')
         return subprocess.run([sys.executable, '-W', 'ignore', __file__], env=env, timeout=TIME_LIMIT + 10).returncode
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
@@ -111,8 +115,9 @@ def scenario():
 
 
 def run():
-    import win32con
-    import win32gui
+    if sys.platform == 'win32':
+        import win32con
+        import win32gui
     from PyQt5 import QtGui
     from openlp.core.common.registry import Registry
     from openlp.core.ui import HideMode
@@ -140,12 +145,26 @@ def run():
         return handler.doc.get_slide_number() if handler.doc and handler.doc.is_active() else None
 
     def on_top():
+        if sys.platform != 'win32':
+            return fills_the_screen()
         middle = screen.center()
         window = win32gui.WindowFromPoint((middle.x(), middle.y()))
         window = win32gui.GetAncestor(window, win32con.GA_ROOT)
         # OpenLP's own display is above it with two screens, and transparent then
         return window in [handler.doc.presentation_hwnd] + [int(display.winId()) for display in live.displays
                                                             if display.hide_mode == HideMode.Screen]
+
+    windows = []
+
+    def fills_the_screen():
+        """On Linux the window manager decides what is on top, so only look where the show is."""
+        from contrib.plugins.wpsoffice.lib.wpsserver import Windows
+        if not windows:
+            windows.append(Windows(controller.connection.wps_process))
+        window = windows[0].find(lambda title: title.endswith('[{name}]'.format(name=handler.doc.file_path.name)))
+        # OpenLP's screens can be a pixel smaller than the real ones
+        return window is not None and all(abs(found - wanted) <= 1 for found, wanted in zip(
+            windows[0].get_geometry(window), screen.getRect()))
 
     def open_files():
         return sorted(Path(deck.FullName).name for deck in controller.process.Presentations)
@@ -222,8 +241,13 @@ def run():
     service_item(1, service_manager.make_live)
     check(until(lambda: slide() == 1 and open_files() == ['second deck.pptx']), 'the next item goes live')
     wps = controller.process
+    wps_process = controller.connection.wps_process if sys.platform != 'win32' else None
     presentations.finalise()
-    check(controller.process is None and wps.Presentations.Count == 0, 'closing OpenLP closes the files')
+    if sys.platform == 'win32':
+        closed = wps.Presentations.Count == 0
+    else:   # That WPS is only OpenLP's, so it quits
+        closed = until(lambda: not Path('/proc', str(wps_process)).exists())
+    check(controller.process is None and closed, 'closing OpenLP closes the files')
 
 
 def main():

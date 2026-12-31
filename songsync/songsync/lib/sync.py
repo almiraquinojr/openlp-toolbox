@@ -46,6 +46,7 @@ from openlp.plugins.songs.lib import delete_song
 from openlp.plugins.songs.lib.db import Song
 from openlp.plugins.songs.lib.openlyricsxml import OpenLyrics
 
+from .common.verseorders import VerseOrderStore, add_to_xml, from_xml
 from .db import SongLink
 
 log = logging.getLogger(__name__)
@@ -334,6 +335,40 @@ def song_to_payload(song, openlyrics, link):
     }
 
 
+class SongConverter(OpenLyrics):
+    """
+    Converts songs as OpenLP does, with the verse order templates of the Interactive Editor in the XML.
+    """
+    def __init__(self, manager, order_store):
+        """
+        :param manager: The database manager of the Songs plugin.
+        :param order_store: The :class:`~.common.verseorders.VerseOrderStore`.
+        """
+        super().__init__(manager)
+        self.order_store = order_store
+
+    def song_to_xml(self, song, version=None):
+        """
+        The OpenLyrics XML of a song. Without templates it is just what OpenLP makes.
+        """
+        return add_to_xml(super().song_to_xml(song, version), self.order_store.load(song))
+
+    def save_orders(self, song, xml, is_exact=False):
+        """
+        Save the templates that came with a song.
+
+        :param song: The song that was imported.
+        :param xml: Its XML.
+        :param is_exact: Whether the song has to be just as in the XML. Otherwise XML that does not mention templates
+            leaves those there are, as it can be from a computer with an older SongSync, which does not know them.
+        """
+        orders = from_xml(xml)
+        if orders is None and is_exact:
+            orders = []
+        if orders is not None:
+            self.order_store.save(song, orders)
+
+
 class SyncClient(object):
     """
     Talks to a SongSync server over HTTP.
@@ -479,16 +514,17 @@ class SyncEngine(object):
     """
     Runs one two-way sync.
     """
-    def __init__(self, songs_manager, link_manager, client):
+    def __init__(self, songs_manager, link_manager, client, order_store=None):
         """
         :param songs_manager: The database manager of the Songs plugin.
         :param link_manager: The database manager with the :class:`~.db.SongLink` of each song.
         :param client: The :class:`SyncClient` for the server.
+        :param order_store: Where the verse order templates are, when that is not the usual file.
         """
         self.songs_manager = songs_manager
         self.link_manager = link_manager
         self.client = client
-        self.openlyrics = OpenLyrics(songs_manager)
+        self.openlyrics = SongConverter(songs_manager, order_store or VerseOrderStore())
 
     def run(self, cursor, progress=no_progress, review=None):
         """
@@ -582,7 +618,7 @@ class SyncEngine(object):
             self.link_manager.delete_object(SongLink, link.id)
         else:
             # Updates the song in place or, when it was deleted here, creates it again.
-            song = self._import(change.remote['openlyrics'], song)
+            song = self._import(change.remote['openlyrics'], song, is_exact=True)
             if song is None:
                 entry.kind = Change.FAILED
             else:
@@ -665,7 +701,7 @@ class SyncEngine(object):
                 self._restore_here(remote, link, report)
             else:
                 title = song.title
-                if self._import(remote['openlyrics'], song) is None:
+                if self._import(remote['openlyrics'], song, is_exact=True) is None:
                     raise SyncError(f'Could not import the server\'s version of "{title}".')
                 link.server_revision = remote['revision']
                 link.local_modified = song.last_modified
@@ -900,8 +936,12 @@ class SyncEngine(object):
             return
         links[link.song_id] = link
 
-    def _import(self, xml, song=None):
-        """Create a song from OpenLyrics XML, or replace ``song``'s content with it."""
+    def _import(self, xml, song=None, is_exact=False):
+        """
+        Create a song from OpenLyrics XML, or replace ``song``'s content with it.
+
+        :param is_exact: Whether the user chose this version, so that it also decides about the verse order templates.
+        """
         if song is not None:
             # xml_to_song only fills in what the XML has, adds to existing authors, songbook entries and topics,
             # and keeps an existing title (making the incoming one the alternate title). Clear them first.
@@ -921,6 +961,12 @@ class SyncEngine(object):
         if imported is None:
             # Undo the clearing above so a later commit does not save a half-emptied song.
             self.songs_manager.session.rollback()
+            return None
+        try:
+            self.openlyrics.save_orders(imported, xml, is_exact)
+        except Exception:
+            # The song itself is here
+            log.exception('SongSync could not save the verse order templates of a song')
         return imported
 
     def _push(self, pairs, report, progress=no_progress):

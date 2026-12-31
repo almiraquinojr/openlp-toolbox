@@ -240,3 +240,19 @@ def test_push_page_needs_the_same_login(monkeypatch, tmp_path):
     # THEN: It needs a login
     assert client.get('/changes/1').status_code == 401
     assert client.get('/changes/1', headers=basic_auth(STRONG_TOKEN)).status_code == 404
+
+
+def test_edit_shows_verse_order_templates(client):
+    # GIVEN: A song of which one template is changed, one deleted and one stays the same
+    def version(**orders):
+        templates = ''.join(f'<template id="{name}" name="{name}">{order}</template>' for name, order in orders.items())
+        return lyrics(('v1', 'Amazing grace'), extra='<verseOrderTemplates xmlns="urn:openlp-toolbox:verse-orders">'
+                                                     f'{templates}</verseOrderTemplates>')
+
+    # WHEN: The changes page is opened
+    text = edited_page(client, version(Same='v1', Short='v1 c1'), version(Same='v1', Short='v1', Old='c1'))
+
+    # THEN: It shows the two that changed
+    assert 'Verse order &quot;Short&quot;' in text and 'v1 <ins>c1</ins>' in text
+    assert 'Verse order &quot;Old&quot;' in text and '<del>c1</del>' in text
+    assert 'Verse order &quot;Same&quot;' not in text

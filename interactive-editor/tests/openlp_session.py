@@ -24,7 +24,7 @@ Drives a real OpenLP 3.1.x, started from source with the plugin installed, throu
     python tests/openlp_session.py
 
 It uses the same OpenLP checkout as the tests, and its own temporary data folder and settings, so it does not touch an
-installed OpenLP's. OpenLP must not be running. Windows show up on the screen while it runs (about 40 seconds).
+installed OpenLP's, which can be running. Windows show up on the screen while it runs (about 40 seconds).
 The screenshots are kept when SESSION_SCREENSHOTS names a folder.
 """
 import faulthandler
@@ -80,19 +80,24 @@ SHOWN_BACKGROUND = """
 results = []
 
 
-def start():
-    """Run this file again in OpenLP's process, in a sandbox."""
+def start(script=__file__, plugins=(PROJECT / 'interactiveeditor',)):
+    """
+    Run a script again in OpenLP's process, in a sandbox.
+
+    :param script: The script, which calls main() when there is a sandbox
+    :param plugins: The folders of the plugins that OpenLP gets
+    """
     openlp_src = Path(os.environ.get('OPENLP_SRC', REPO / '.openlp')).resolve()
     sandbox = Path(tempfile.mkdtemp(prefix='openlp-session-'))
     try:
         (sandbox / 'portable' / 'Data').mkdir(parents=True)
         (sandbox / 'portable' / 'Other').mkdir()
         (sandbox / 'portable' / 'Data' / 'OpenLP.ini').write_text(SETTINGS)
-        copy_plugin(PROJECT / 'interactiveeditor',
-                    sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / 'interactiveeditor')
+        for plugin in plugins:
+            copy_plugin(plugin, sandbox / 'home' / 'openlp' / 'data' / 'contrib' / 'plugins' / plugin.name)
         env = dict(os.environ, SESSION_SANDBOX=str(sandbox), APPDATA=str(sandbox / 'home'),
                    LOCALAPPDATA=str(sandbox / 'home'), PYTHONPATH=str(openlp_src), PYTHONUNBUFFERED='1')
-        code = subprocess.run([sys.executable, '-W', 'ignore', __file__], env=env, timeout=TIME_LIMIT + 15).returncode
+        code = subprocess.run([sys.executable, '-W', 'ignore', script], env=env, timeout=TIME_LIMIT + 15).returncode
         if os.environ.get('SESSION_SCREENSHOTS'):
             for picture in sandbox.glob('*.png'):
                 shutil.copy(picture, os.environ['SESSION_SCREENSHOTS'])
@@ -107,9 +112,9 @@ def out_of_time():
     os._exit(9)
 
 
-def check(ok, what):
+def check(ok, what, found=''):
     results.append(bool(ok))
-    print(('ok    ' if ok else 'FAIL  ') + what, flush=True)
+    print(('ok    ' if ok else f'FAIL  {found} ') + what, flush=True)
 
 
 def pump(seconds):
@@ -227,6 +232,44 @@ def run():
         form.reject()
     edit_from_preview(save_and_preview_then_cancel)
     check(shown() == ['Only verse'], 'cancelling after that leaves the saved song in Preview')
+
+    def lines_per_slide():
+        from PyQt5 import QtCore, QtTest
+        until(lambda: form.is_interactive)
+        lyrics = '[Verse 1]\nOne\nTwo\nThree\nFour\nFive\n\n[Chorus 1]\nSix\nSeven'
+        editor.text_edit.setPlainText(lyrics)
+        check(until(lambda: len(editor._slides) == 2), 'a song has a slide for each section')
+        check(form.lines_per_slide_button.isVisible(), 'the toolbar has room for Lines per Slide')
+        menu = form.lines_per_slide_button.menu()
+        menu.popup(form.lines_per_slide_button.mapToGlobal(form.lines_per_slide_button.rect().bottomLeft()))
+        pump(.4)
+        menu.grab().save(SANDBOX + '/lines-menu.png')
+        menu.close()
+        menu.line_actions[2].trigger()
+        check(until(lambda: len(editor._slides) == 4), 'two lines per slide divides it again')
+        pump(.6)
+        slides = editor.slide_list
+        for view, slide_list in (('all', slides.list), ('current', slides.current_list)):
+            slides.view_buttons[view].click()
+            pump(.4)
+            editor.slide_list.slideClicked.emit(0)
+            slide_list.setFocus()
+            for _press in range(3):
+                QtTest.QTest.keyClick(slide_list, QtCore.Qt.Key_Right)
+            check(slides.list.currentRow() == 3 and editor.text_edit.textCursor().block().text() == 'Six',
+                  'the arrow keys go through the slides in the view: ' + view)
+            pump(.6)
+            form.grab().save(SANDBOX + '/lines-per-slide-{view}.png'.format(view=view))
+        slides.view_buttons['all'].click()
+        editor.text_edit.undo()
+        check(editor.text_edit.toPlainText() == lyrics, 'one undo takes it back')
+        for count in (1, 12, 60):
+            editor.text_edit.setPlainText('\n\n'.join('[Verse {n}]\nLine {n}'.format(n=n + 1) for n in range(count)))
+            check(until(lambda: len(editor._slides) == count), 'there are {count} slides'.format(count=count))
+            pump(.3)
+            form.grab().save(SANDBOX + '/grid-{count}.png'.format(count=count))
+        form.reject()
+    edit_from_preview(lines_per_slide)
 
     def long_verse():
         until(lambda: form.is_interactive)
@@ -543,7 +586,7 @@ def main():
     timer.daemon = True
     timer.start()
     from PyQt5 import QtCore, QtWidgets
-    from openlp.core import app
+    from openlp.core import app, server
 
     def message_box(_parent, title, text, *args, **kwargs):
         print('      message: {title}: {text}'.format(title=title, text=text.splitlines()[0]), flush=True)
@@ -556,6 +599,13 @@ def main():
         QtCore.QTimer.singleShot(0, scenario)
         return QtWidgets.QApplication.exec()
     app.OpenLP.exec = exec_with_scenario
+
+    class OwnServer(server.Server):
+        """By which OpenLP finds out that it is running already: not together with an installed one"""
+        def __init__(self):
+            super().__init__()
+            self.id = f'OpenLPSession{os.getpid()}'
+    app.Server = OwnServer
     sys.argv = ['openlp', '-p', '-P', SANDBOX + '/portable', '-w', '-l', 'warning']
     app.main()
 

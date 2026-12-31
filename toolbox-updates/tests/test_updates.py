@@ -26,6 +26,7 @@ import io
 import json
 import os
 import sqlite3
+import sys
 import zipfile
 from contextlib import closing
 from unittest.mock import patch
@@ -118,16 +119,95 @@ def test_is_newer(version, other, expected):
 
 
 def test_check(updater, web):
-    # GIVEN: A release with an update, the same version of another plugin, and a plugin that is not installed
+    # GIVEN: A release with an update, the same version of another plugin, and a plugin that is not installed, which an
+    #        older release has no description for
     web.release('songsync', '0.4.1')
     web.release('songselect', '0.1.0')
     web.release('wpsoffice', '0.2.0')
 
     # WHEN: The updates are checked
-    found = {plugin.name: (plugin.installed, plugin.latest, plugin.has_update) for plugin in updater.check()}
+    found = {plugin.name: (plugin.installed, plugin.latest, plugin.has_update, plugin.can_be_added)
+             for plugin in updater.check()}
 
-    # THEN: Only the installed plugins are found, and only the first has an update
-    assert found == {'songsync': ('0.4.0', '0.4.1', True), 'songselect': ('0.1.0', '0.1.0', False)}
+    # THEN: Only the first has an update, and only the last can be added
+    assert found == {'songsync': ('0.4.0', '0.4.1', True, False), 'songselect': ('0.1.0', '0.1.0', False, False),
+                     'wpsoffice': ('', '0.2.0', False, True)}
+
+
+@pytest.mark.parametrize('changes, is_offered', [
+    ({}, True), ({'platforms': [sys.platform]}, True), ({'platforms': ['another']}, False),
+    ({'openlp_from': '3.1.8'}, False)])
+def test_new_plugin_for_this_computer(updater, web, changes, is_offered):
+    # GIVEN: A plugin that is not installed, for some systems and versions of OpenLP
+    web.release('tweaks', '0.1.0', description='Small corrections', **changes)
+
+    # WHEN: The updates are checked
+    found = updater.check()
+
+    # THEN: It is only offered when it works here
+    assert [plugin.description for plugin in found] == (['Small corrections'] if is_offered else [])
+
+
+def test_add_plugin(updater, web):
+    # GIVEN: A plugin that is not installed, and songs to back up
+    add_databases(updater)
+    web.release('tweaks', '0.1.0')
+    installed = updater.plugins_folder / 'tweaks'
+
+    # WHEN: It is downloaded
+    updater.download(find(updater, 'tweaks'))
+
+    # THEN: It is ready, but OpenLP does not have it yet
+    assert not installed.exists()
+    assert find(updater, 'tweaks').is_ready and not find(updater, 'tweaks').can_be_added
+
+    # WHEN: What is ready is installed
+    # THEN: The plugin is there, after a backup, and there is nothing left to do
+    assert updater.install_ready() == ['tweaks']
+    assert read_version(installed) == '0.1.0'
+    assert len(list(updater.backup_folder.iterdir())) == 1
+    assert not updater.has_ready() and not find(updater, 'tweaks').can_be_added
+
+
+def test_add_plugin_and_update(updater, web):
+    # GIVEN: An update and a new plugin that are ready
+    web.release('songsync', '0.4.1')
+    web.release('tweaks', '0.1.0')
+    for name in ('songsync', 'tweaks'):
+        updater.download(find(updater, name))
+
+    # WHEN: What is ready is installed
+    # THEN: It is both of them
+    assert updater.install_ready() == ['songsync', 'tweaks']
+
+
+def test_add_plugin_over_leftovers(updater, web):
+    # GIVEN: A new plugin that is ready, and a folder that is left of it from before
+    web.release('tweaks', '0.1.0')
+    updater.download(find(updater, 'tweaks'))
+    (updater.plugins_folder / 'tweaks').mkdir()
+    (updater.plugins_folder / 'tweaks' / 'notes.txt').write_text('mine')
+
+    # WHEN: What is ready is installed
+    # THEN: The plugin is there, and the old folder is kept elsewhere
+    assert updater.install_ready() == ['tweaks']
+    assert read_version(updater.plugins_folder / 'tweaks') == '0.1.0'
+    assert (updater.previous_folder / 'tweaks' / 'notes.txt').is_file()
+
+
+@pytest.mark.parametrize('version, expected', [('0.0.9', '0.1.0'), ('0.1.0', '0.1.0'), ('0.2.0', '0.2.0')])
+def test_installer_added_plugin_first(updater, web, version, expected):
+    # GIVEN: A new plugin that is ready, which an installer added after the download
+    web.release('tweaks', '0.1.0')
+    updater.download(find(updater, 'tweaks'))
+    add_plugin(updater.plugins_folder, 'tweaks', version)
+
+    # WHEN: What is ready is installed
+    updater.install_ready()
+
+    # THEN: The newest version is the one that stays
+    assert read_version(updater.plugins_folder / 'tweaks') == expected
+    assert not updater.has_ready()
 
 
 @pytest.mark.parametrize('version, is_supported', [

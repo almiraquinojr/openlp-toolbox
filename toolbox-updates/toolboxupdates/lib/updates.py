@@ -19,13 +19,14 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-Finding, downloading and installing updates of the plugins. Nothing here uses Qt, so it can run on any thread, and when
-Python exits.
+Finding, downloading and installing updates of the plugins, and plugins that are not installed yet. Nothing here uses
+Qt, so it can run on any thread, and when Python exits.
 
-Every release has a ``plugins.json`` with the plugins' versions, and a zip of each plugin. The folders are::
+Every release has a ``plugins.json`` with the plugins and their versions, and a zip of each plugin. The folders are::
 
     contrib/plugins/<name>/            the plugins OpenLP loads
-    contrib/updates/ready/<name>/      downloaded and checked, installed when OpenLP closes
+    contrib/updates/ready/<name>/      updates, downloaded and checked, installed when OpenLP closes
+    contrib/updates/new/<name>/        the same for plugins that were not installed yet
     contrib/updates/previous/<name>/   what the last update replaced
 """
 import hashlib
@@ -66,10 +67,11 @@ class UpdateError(Exception):
 @dataclass
 class PluginInfo:
     """
-    An installed plugin, and its version in the last release.
+    A plugin of the last release, and its installed version.
     """
     name: str
     title: str
+    # '' when it is not installed
     installed: str
     latest: str
     release: str
@@ -78,6 +80,8 @@ class PluginInfo:
     is_supported: bool = True
     # Downloaded already, and waiting for OpenLP to close
     is_ready: bool = False
+    # What it does, in a few words
+    description: str = ''
 
     @property
     def has_update(self):
@@ -85,6 +89,13 @@ class PluginInfo:
         Whether there is a newer version for this OpenLP that was not downloaded yet.
         """
         return self.is_supported and not self.is_ready and is_newer(self.latest, self.installed)
+
+    @property
+    def can_be_added(self):
+        """
+        Whether it is a plugin for this OpenLP that is not installed, and was not downloaded yet.
+        """
+        return self.is_supported and not self.is_ready and not self.installed
 
 
 def is_newer(version, other):
@@ -129,6 +140,7 @@ class Updater:
         """
         self.plugins_folder = contrib / 'plugins'
         self.ready_folder = contrib / 'updates' / 'ready'
+        self.new_folder = contrib / 'updates' / 'new'
         self.previous_folder = contrib / 'updates' / 'previous'
         self.data_folder = data_folder
         self.backup_folder = backup_folder
@@ -155,7 +167,7 @@ class Updater:
         """
         Look up the last release.
 
-        :return: A :class:`PluginInfo` for each installed plugin it has.
+        :return: A :class:`PluginInfo` for each plugin it has that is installed, or that can be on this computer.
         :raises UpdateError: When that fails.
         """
         try:
@@ -168,24 +180,37 @@ class Updater:
                 folder = self.plugins_folder / name
                 if not SAFE_NAME.fullmatch(name):
                     raise ValueError(f'Unexpected plugin {name}')
-                installed = read_version(folder)
-                if not installed or is_link(folder):
+                if is_link(folder):
                     continue
+                installed = read_version(folder)
                 Version(plugin['version'])
-                found.append(PluginInfo(
+                info = PluginInfo(
                     name=name, title=plugin['title'], installed=installed, latest=plugin['version'], release=tag,
                     sha256=plugin['sha256'],
                     is_supported=(Version(plugin['openlp_from']) <= Version(self.openlp_version) <
                                   Version(plugin['openlp_before'])),
-                    is_ready=read_version(self.ready_folder / name) == plugin['version']))
+                    is_ready=read_version(self._waiting_folder(installed) / name) == plugin['version'],
+                    description=plugin.get('description', ''))
+                # Only plugins for some systems, such as WPS Office, name them
+                if installed or (info.is_supported and sys.platform in plugin.get('platforms', [sys.platform])):
+                    found.append(info)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             log.exception('Could not read the last release')
             raise UpdateError('The list of updates could not be read.') from error
         return found
 
+    def _waiting_folder(self, installed):
+        """
+        Where a download waits until OpenLP closes. Plugins to add have a folder of their own: an update of a plugin
+        that was removed meanwhile must not bring it back.
+
+        :param str installed: The plugin's installed version, or ''.
+        """
+        return self.ready_folder if installed else self.new_folder
+
     def download(self, plugin):
         """
-        Download a plugin's update and get it ready to install.
+        Download a plugin, or its update, and get it ready to install.
 
         :param PluginInfo plugin: The plugin, from :meth:`check`.
         :raises UpdateError: When that fails. Nothing is changed then.
@@ -194,7 +219,8 @@ class Updater:
         if hashlib.sha256(content).hexdigest() != plugin.sha256:
             log.error('The download of %s %s has the wrong checksum', plugin.name, plugin.latest)
             raise UpdateError('The download was damaged. Try again later.')
-        work = self.ready_folder.with_name('downloading')
+        waiting = self._waiting_folder(plugin.installed)
+        work = waiting.with_name('downloading')
         try:
             shutil.rmtree(work, ignore_errors=True)
             # Python leaves out the parts of a name that would put a file outside the folder
@@ -203,46 +229,57 @@ class Updater:
             if read_version(work / plugin.name) != plugin.latest:
                 log.error('The download of %s is not version %s', plugin.name, plugin.latest)
                 raise UpdateError('The download was damaged. Try again later.')
-            self.ready_folder.mkdir(parents=True, exist_ok=True)
-            remove_folder(self.ready_folder / plugin.name)
-            os.replace(work / plugin.name, self.ready_folder / plugin.name)
+            waiting.mkdir(parents=True, exist_ok=True)
+            remove_folder(waiting / plugin.name)
+            os.replace(work / plugin.name, waiting / plugin.name)
         except (OSError, zipfile.BadZipFile) as error:
-            log.exception('Could not get the update of %s ready', plugin.name)
-            raise UpdateError('The update could not be saved.') from error
+            log.exception('Could not get %s %s ready', plugin.name, plugin.latest)
+            raise UpdateError('The download could not be saved.') from error
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
     def has_ready(self):
         """
-        Whether there are updates to install.
+        Whether there are updates or new plugins to install.
         """
-        return self.ready_folder.is_dir() and any(self.ready_folder.iterdir())
+        return bool(self._waiting())
+
+    def _waiting(self):
+        """
+        The folders of the downloads to install: the updates, and then the new plugins.
+        """
+        return [download for folder in (self.ready_folder, self.new_folder) if folder.is_dir()
+                for download in sorted(folder.iterdir())]
 
     def install_ready(self):
         """
-        Put the updates that are ready in the place of the installed plugins, after a backup of the song databases. For
-        when OpenLP has closed: plugins load some of their code only when it is needed. An update that fails leaves the
-        installed plugin as it was, and is tried again the next time.
+        Put the updates that are ready in the place of the installed plugins, and add the new ones, after a backup of
+        the song databases. For when OpenLP has closed: plugins load some of their code only when it is needed. An
+        update that fails leaves the installed plugin as it was, and is tried again the next time.
 
-        :return: The names of the updated plugins.
+        :return: The names of the updated and added plugins.
         """
-        updated = []
+        changed = []
         try:
-            for ready in sorted(self.ready_folder.iterdir()) if self.has_ready() else []:
+            for ready in self._waiting():
                 installed = self.plugins_folder / ready.name
-                # An installer can have updated or removed the plugin meanwhile
-                if not read_version(installed) or is_link(installed) or \
-                        not is_newer(read_version(ready), read_version(installed)):
+                version = read_version(installed)
+                # An installer can have added, updated or removed the plugin meanwhile
+                is_wanted = is_newer(read_version(ready), version) if version else ready.parent == self.new_folder
+                if not is_wanted or is_link(installed):
                     remove_folder(ready)
                     continue
-                if not updated:
+                if not changed:
                     self.back_up()
-                self._replace(ready, installed)
-                log.info('Updated %s to %s', ready.name, read_version(installed))
-                updated.append(ready.name)
+                if installed.exists():
+                    self._replace(ready, installed)
+                else:
+                    os.replace(ready, installed)
+                log.info('Installed %s %s', ready.name, read_version(installed))
+                changed.append(ready.name)
         except (OSError, sqlite3.Error):
-            log.exception('Could not install the updates of the plugins')
-        return updated
+            log.exception('Could not install the plugins that were downloaded')
+        return changed
 
     def _replace(self, ready, installed):
         """
@@ -280,7 +317,7 @@ class Updater:
             with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(copy)) as destination:
                 source.backup(destination)
         (target / 'README.txt').write_text(
-            'Backup made by Toolbox Updates, before it updated the plugins.\n'
+            'Backup made by Toolbox Updates, before it changed the plugins.\n'
             f'Data folder: {self.data_folder}\n\n'
             'To restore: close OpenLP, then copy the songsync and songs folders here over the ones in the data '
             'folder.\n', encoding='utf-8')

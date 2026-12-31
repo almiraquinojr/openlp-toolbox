@@ -136,16 +136,24 @@ def choose(position, action, target=None, seconds=0, picture=None):
 
     def answer():
         dialog = QtWidgets.QApplication.activeModalWidget()
-        dialog.buttons[action].setChecked(True)
+        dialog.end_combo_box.setCurrentIndex(dialog.end_combo_box.findData(action))
         if target:
             dialog.item_combo_box.setCurrentIndex(dialog.item_combo_box.findText(target, QtCore.Qt.MatchContains))
         dialog.seconds_spin_box.setValue(seconds)
         if picture:
-            # With a start too, only for the picture
+            # With a start, actions and OBS, only for the picture
             dialog.check_box.setChecked(True)
             dialog.time_edit.setTime(QtCore.QTime(10, 0))
+            obs = dialog.runner.obs
+            obs.state, obs.scenes, obs.current_scene = 'connected', ['Camera', 'Video'], 'Video'
+            obs.changed.emit()
+            for kind in ('obs scene', 'obs recording'):
+                dialog.add_menu_actions[kind].trigger()
             until(lambda: False, .3)
             dialog.grab().save(str(sandbox / picture))
+            for row in list(dialog.rows):
+                row.remove_button.click()
+            obs.stop()
             dialog.check_box.setChecked(False)
         dialog.accept()
     QtCore.QTimer.singleShot(300, answer)
@@ -185,6 +193,11 @@ def live_title():
     return item and item.title
 
 
+def spoken(tree):
+    """What a screen reader says for each item, which has icons on the screen"""
+    return [tree.topLevelItem(row).data(0, QtCore.Qt.AccessibleTextRole) for row in range(tree.topLevelItemCount())]
+
+
 def scenario():
     manager, live = Registry().get('service_manager'), Registry().get('live_controller')
     media = Registry().get('media_controller')
@@ -216,13 +229,13 @@ def scenario():
     tree = manager.service_manager_list
     manager.context_menu(tree.visualItemRect(tree.topLevelItem(0)).center())
     manager.grab().save(str(sandbox / 'service.png'))
-    said['before'] = [tree.topLevelItem(row).text(0) for row in range(tree.topLevelItemCount())]
+    said['before'] = spoken(tree)
     # Through a service file
     manager.set_file_name(sandbox / 'test.osz')
     check(manager.save_file(), 'the service is saved')
     manager.load_file(sandbox / 'test.osz')
     tree = manager.service_manager_list
-    said['after'] = [tree.topLevelItem(row).text(0) for row in range(tree.topLevelItemCount())]
+    said['after'] = spoken(tree)
     check(said['before'] == said['after'] and all('\u2192' in text for text in said['after']),
           'the service file keeps the choices', said)
     title = manager.service_items[0]['service_item'].title

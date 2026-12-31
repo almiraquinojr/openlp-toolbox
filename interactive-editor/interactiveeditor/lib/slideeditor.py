@@ -429,6 +429,15 @@ class SlideEditorWidget(QtWidgets.QWidget):
         """
         return text
 
+    def slide_tag(self, label):
+        """
+        The tag that is shown on a slide.
+
+        :param label: The label of the slide
+        :return: The text and its colour, or None for no tag
+        """
+        return None
+
     def slide_at(self, block_number):
         """
         The index of the slide that the given editor line belongs to. A line between slides belongs to the slide before
@@ -503,7 +512,10 @@ class SlideEditorWidget(QtWidgets.QWidget):
         slides_layout = QtWidgets.QVBoxLayout(self.slides_container)
         slides_layout.setContentsMargins(0, 0, 0, 0)
         self.slide_list = SlideGrid(self.slides_container, self.ratio)
+        self.slide_list.set_tags(self.slide_tag)
         self.slide_list.list.slideClicked.connect(self._on_slide_clicked)
+        self.slide_list.list.textRequested.connect(self._on_text_requested)
+        self.slide_list.list.textKeyPressed.connect(self._on_text_key)
         self.slide_list.list.backgroundDropped.connect(self._on_background_dropped)
         self.slide_list.list.menuRequested.connect(self._on_menu_requested)
         self.slide_list.list.removeClicked.connect(lambda row: self.set_slide_background(row, ONLY, None))
@@ -749,13 +761,27 @@ class SlideEditorWidget(QtWidgets.QWidget):
 
     def _on_slide_clicked(self, index):
         """
-        Move the cursor to the start of the slide clicked in the slide list.
+        Move the cursor to the start of the slide clicked in the slide list. The keyboard stays with the slides, so that
+        the arrow keys go to the next ones.
         """
         if not 0 <= index < len(self._slides):
             return
         block = self.text_edit.document().findBlockByNumber(self._slides[index].blocks[0])
         self.text_edit.setTextCursor(QtGui.QTextCursor(block))
+
+    def _on_text_requested(self, index):
+        """
+        Go on in the text of a slide.
+        """
+        self._on_slide_clicked(index)
         self.text_edit.setFocus()
+
+    def _on_text_key(self, event):
+        """
+        Go on in the text with a key that was pressed in the slides.
+        """
+        self.text_edit.setFocus()
+        QtWidgets.QApplication.sendEvent(self.text_edit, event)
 
     def cleanup(self):
         """
@@ -782,6 +808,25 @@ class SlideEditorWidget(QtWidgets.QWidget):
         return self.text_edit.document().findBlockByNumber(block_number).blockFormat().property(BACKGROUND_PROPERTY) \
             or None
 
+    def _set_line_background(self, cursor, number, background):
+        """
+        Give a line a background as part of a larger edit, when it has another one.
+
+        :param cursor: The cursor of that edit
+        :param number: The number of the line
+        :param background: The background, or None for the theme's
+        """
+        if self._background_at(number) == background:
+            return
+        block = self.text_edit.document().findBlockByNumber(number)
+        block_format = block.blockFormat()
+        if background:
+            block_format.setProperty(BACKGROUND_PROPERTY, background)
+        else:
+            block_format.clearProperty(BACKGROUND_PROPERTY)
+        cursor.setPosition(block.position())
+        cursor.setBlockFormat(block_format)
+
     def _set_background_of(self, parts, backgrounds):
         """
         Put backgrounds on the lines of parts, as one step for undo.
@@ -790,14 +835,7 @@ class SlideEditorWidget(QtWidgets.QWidget):
         cursor.beginEditBlock()
         for part, background in zip(parts, backgrounds):
             for number in part.blocks:
-                block = self.text_edit.document().findBlockByNumber(number)
-                block_format = QtGui.QTextBlockFormat(block.blockFormat())
-                if background:
-                    block_format.setProperty(BACKGROUND_PROPERTY, background)
-                else:
-                    block_format.clearProperty(BACKGROUND_PROPERTY)
-                cursor.setPosition(block.position())
-                cursor.setBlockFormat(block_format)
+                self._set_line_background(cursor, number, background)
         cursor.endEditBlock()
 
     def get_parts(self):

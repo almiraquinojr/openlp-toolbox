@@ -24,13 +24,14 @@ Has an item of the service go live at a time of the day.
 import logging
 from datetime import datetime, timedelta
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore
 
 from openlp.core.common.i18n import translate
 from openlp.core.common.mixins import RegistryProperties
 
 from .clock import next_moment
 from .ending import get_start
+from .notice import NoticeBar
 
 log = logging.getLogger(__name__)
 
@@ -39,35 +40,6 @@ NOTICE = timedelta(minutes=1)
 # An item that is later than this does not start anymore, such as after the computer slept
 MAX_LATE = timedelta(minutes=1)
 INTERVAL = 500
-
-
-class NoticeBar(QtWidgets.QFrame):
-    """
-    Tells above the service that an item is about to start. It is no window of its own, as that could end up on the
-    screen the audience sees.
-    """
-    def __init__(self, parent, on_cancel):
-        """
-        It is hidden until there is something to announce.
-
-        :param parent: The service manager.
-        :param on_cancel: Called when the user does not want the item to start.
-        """
-        super().__init__(parent)
-        self.setObjectName('schedule_notice')
-        self.setStyleSheet('#schedule_notice, #schedule_notice QLabel { background: #ffc83d; color: black; }')
-        self.label = QtWidgets.QLabel(self)
-        self.label.setWordWrap(True)
-        # A title is no HTML
-        self.label.setTextFormat(QtCore.Qt.PlainText)
-        self.cancel_button = QtWidgets.QPushButton(translate('ServiceAutomationPlugin', "Don't Start"), self)
-        self.cancel_button.setFocusPolicy(QtCore.Qt.NoFocus)
-        self.cancel_button.clicked.connect(on_cancel)
-        row = QtWidgets.QHBoxLayout(self)
-        row.setContentsMargins(6, 4, 6, 4)
-        row.addWidget(self.label, 1)
-        row.addWidget(self.cancel_button)
-        self.hide()
 
 
 class Scheduler(QtCore.QObject, RegistryProperties):
@@ -102,9 +74,8 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         Look at the clock from now on, and add the notice above the service.
         """
         self.last = self.now()
-        self.notice = NoticeBar(self.service_manager, self.on_cancel)
-        layout = self.service_manager.layout
-        layout.insertWidget(layout.indexOf(self.service_manager.service_manager_list), self.notice)
+        self.notice = NoticeBar(self.service_manager, translate('ServiceAutomationPlugin', "Don't Start"),
+                                self.on_cancel)
         self.timer.start()
 
     def stop(self):
@@ -112,9 +83,7 @@ class Scheduler(QtCore.QObject, RegistryProperties):
         Stop looking at the clock, and take the notice away.
         """
         self.timer.stop()
-        self.notice.hide()
-        self.service_manager.layout.removeWidget(self.notice)
-        self.notice.deleteLater()
+        self.notice.remove()
         self.notice = None
 
     def on_tick(self):

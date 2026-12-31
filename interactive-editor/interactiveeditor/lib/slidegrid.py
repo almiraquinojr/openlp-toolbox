@@ -43,9 +43,10 @@ from .videostills import make_stills
 log = logging.getLogger(__name__)
 
 WARNING_COLOR = '#F44336'
-MINIMUM_SLIDE_WIDTH = 240
+# With more slides than fit at this width, the grid scrolls
+MINIMUM_SLIDE_WIDTH = 160
 STRIP_SLIDE_WIDTH = 128
-# How the slides of a list are laid out: as many as fit next to each other, all in one row, or one as large as possible
+# How the slides of a list are laid out: all of them as large as fits, all in one row, or one as large as possible
 GRID, STRIP, SINGLE = 'grid', 'strip', 'single'
 # The views to choose from, as in the settings
 ALL_SLIDES, CURRENT_SLIDE = 'all', 'current'
@@ -56,6 +57,10 @@ PIXELS_PER_POINT = 4 / 3
 BACKGROUND_MIME = 'application/x-openlp-slide-background'
 # Which slides get a background
 ONLY, BEFORE, AFTER, SECTION, ALL = 'only', 'before', 'after', 'section', 'all'
+# The keys that go to another slide
+KEYS = QtCore.Qt.Key
+SLIDE_KEYS = (KEYS.Key_Left, KEYS.Key_Right, KEYS.Key_Up, KEYS.Key_Down, KEYS.Key_PageUp, KEYS.Key_PageDown,
+              KEYS.Key_Home, KEYS.Key_End)
 # The parts of a slide's width where a background is dropped for this slide and those before or after it
 SIDE_SHARE = 0.27
 COLORS = ('#000000', '#3a3a3a', '#1d3f66', '#17555c', '#1f4a35', '#6b4a1d', '#5e2226', '#46285f')
@@ -415,12 +420,10 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
         """
         margin = SLIDE_BORDER + SLIDE_PADDING
         slide = rect.adjusted(margin, margin, -margin, -margin)
-        if self.grid.arrangement == SINGLE:
-            size = QtCore.QSize(round(1000 * self.grid.ratio), 1000).scaled(
-                slide.size(), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
-            slide = QtWidgets.QStyle.alignedRect(QtCore.Qt.LayoutDirection.LeftToRight,
-                                                 QtCore.Qt.AlignmentFlag.AlignCenter, size, slide)
-        return slide
+        size = QtCore.QSize(round(1000 * self.grid.ratio), 1000).scaled(
+            slide.size(), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
+        return QtWidgets.QStyle.alignedRect(QtCore.Qt.LayoutDirection.LeftToRight,
+                                            QtCore.Qt.AlignmentFlag.AlignCenter, size, slide)
 
     def has_controls(self):
         """
@@ -476,9 +479,51 @@ class SlideDelegate(QtWidgets.QStyledItemDelegate):
         painter.setFont(grid.font())
         if self.has_controls():
             self._paint_controls(painter, rect, background)
+        tag = grid.get_tag(grid.slides[row].slide.label)
+        if tag:
+            self._paint_tag(painter, slide, *tag)
         if grid.drop_target and grid.drop_target[0] == row:
             self._paint_drop_areas(painter, slide, option.palette)
         painter.restore()
+
+    def tag_rect(self, slide, text):
+        """
+        Where the tag of a slide's section is: at the top left, or at the bottom right when the theme has the text
+        at the top, as it would be on the text there.
+
+        :param slide: Where the slide is.
+        :param text: The tag.
+        """
+        metrics = QtGui.QFontMetrics(self._tag_font())
+        rect = QtCore.QRect(slide.topLeft(), QtCore.QSize(metrics.horizontalAdvance(text) + 8, metrics.height() + 2))
+        if int(_theme_value(self.grid.theme, 'display_vertical_align', 0)) == 0:
+            rect.moveBottomRight(slide.bottomRight())
+        return rect
+
+    def _tag_font(self):
+        """
+        The font of the tags.
+        """
+        font = QtGui.QFont(self.grid.font())
+        font.setBold(True)
+        return font
+
+    def _paint_tag(self, painter, slide, text, color):
+        """
+        Draw the tag of a slide's section, such as "V1", in the colour that the section has next to the text.
+
+        :param painter: What to draw with.
+        :param slide: Where the slide is.
+        :param text: The tag.
+        :param color: The colour.
+        """
+        rect = self.tag_rect(slide, text)
+        # Dark, so that it can be read on any background
+        painter.fillRect(rect, QtGui.QColor(0, 0, 0, 170))
+        painter.setFont(self._tag_font())
+        painter.setPen(QtGui.QColor(color).lighter(125))
+        painter.drawText(rect, QtCore.Qt.AlignmentFlag.AlignCenter, text)
+        painter.setFont(self.grid.font())
 
     def _paint_controls(self, painter, rect, background):
         """
@@ -536,6 +581,12 @@ class SlideGridList(QtWidgets.QListWidget):
     menuRequested = QtCore.pyqtSignal(int, QtCore.QPoint)
     removeClicked = QtCore.pyqtSignal(int)
     slideClicked = QtCore.pyqtSignal(int)
+    # A slide was double-clicked, or Enter was pressed on it
+    textRequested = QtCore.pyqtSignal(int)
+    # One of SLIDE_KEYS was pressed
+    slideKeyPressed = QtCore.pyqtSignal(int)
+    # A key for the text was pressed: its QKeyEvent
+    textKeyPressed = QtCore.pyqtSignal(object)
 
     def __init__(self, parent, ratio, arrangement=GRID):
         """
@@ -550,6 +601,8 @@ class SlideGridList(QtWidgets.QListWidget):
         self.theme = None
         self.screen_height = 1080
         self.drop_target = None
+        # Gives the tag to show on a slide and its colour, from the slide's label; or None for no tag
+        self.get_tag = lambda label: None
         self._thumbnails = {}
         self.setObjectName('slide_grid_list')
         self.setFont(_small_font())
@@ -578,8 +631,6 @@ class SlideGridList(QtWidgets.QListWidget):
         policies = QtCore.Qt.ScrollBarPolicy
         self.setWrapping(not is_strip)
         self.setHorizontalScrollBarPolicy(policies.ScrollBarAsNeeded if is_strip else policies.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(policies.ScrollBarAsNeeded if arrangement == GRID else
-                                        policies.ScrollBarAlwaysOff)
         self.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setMinimumHeight(0)
         self.setMaximumHeight(QtWidgets.QWIDGETSIZE_MAX)
@@ -599,18 +650,42 @@ class SlideGridList(QtWidgets.QListWidget):
                                 max(margin + 9, self.height() - 2 * self.frameWidth() - 1))
         if self.arrangement == STRIP:
             return QtCore.QSize(STRIP_SLIDE_WIDTH + margin, round(STRIP_SLIDE_WIDTH / self.ratio) + margin)
-        # As many slides next to each other as there is room for, filling the width.
-        # Always with room for the scroll bar: the slides would otherwise jump to and fro when it is only just needed
+        cell = self._fitting_cell(margin)
+        if cell:
+            return cell
+        # Too many to see all at once: as many next to each other as there is room for, next to the scroll bar
         width = self.width() - 2 * self.frameWidth() - self.verticalScrollBar().sizeHint().width() - 1
         columns = max(1, width // MINIMUM_SLIDE_WIDTH)
         cell = max(margin + 16, width // columns)
         return QtCore.QSize(cell, round((cell - margin) / self.ratio) + margin)
+
+    def _fitting_cell(self, margin):
+        """
+        The cells with which all slides fit in the grid and are as large as possible. They share all of the room.
+
+        :param margin: The part of the width and height of a cell that is around the slide
+        :return: The size, or None when the slides would be too small
+        """
+        # One less, as for a single slide
+        width, height = self.width() - 2 * self.frameWidth() - 1, self.height() - 2 * self.frameWidth() - 1
+        best, slide_width = None, MINIMUM_SLIDE_WIDTH
+        for columns in range(1, max(1, self.count()) + 1):
+            rows = max(1, -(-self.count() // columns))
+            cell = QtCore.QSize(width // columns, height // rows)
+            fitting = min(cell.width() - margin, (cell.height() - margin) * self.ratio)
+            if fitting >= slide_width + (1 if best else 0):
+                best, slide_width = cell, fitting
+        return best
 
     def _update_cells(self):
         """
         Give the cells the size that fits now.
         """
         size = self._cell_size()
+        # Not only when it is needed: it takes room, so it could stay just because it is there
+        scrolls = self.arrangement == GRID and not self._fitting_cell(2 * (SLIDE_BORDER + SLIDE_PADDING))
+        self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded if scrolls else
+                                        QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         if size != self.gridSize():
             self.setGridSize(size)
             for row in range(self.count()):
@@ -639,6 +714,8 @@ class SlideGridList(QtWidgets.QListWidget):
             item = QtWidgets.QListWidgetItem()
             item.setSizeHint(self.gridSize())
             self.addItem(item)
+        # Their size depends on how many there are
+        self._update_cells()
         for row, (slide, background) in enumerate(slides):
             text = '{tag}: {text}'.format(tag=slide.label.upper(), text=remove_tags(slide.text, can_remove_chords=True))
             self.item(row).setToolTip(text)
@@ -677,6 +754,29 @@ class SlideGridList(QtWidgets.QListWidget):
         The slide at a position, also when it is in the space around the slide; -1 when there is none.
         """
         return self.indexAt(position).row()
+
+    def row_after_key(self, key):
+        """
+        The slide that a key goes to from the current one: to the left and right one slide, and up and down one row.
+        When all are in one row, up and down do the same as left and right.
+
+        :param key: One of SLIDE_KEYS
+        """
+        row, last = self.currentRow(), self.count() - 1
+        if key in (KEYS.Key_Home, KEYS.Key_End):
+            return 0 if key == KEYS.Key_Home else last
+        columns, rows = 1, 1
+        if self.arrangement == GRID:
+            columns = max(1, self.viewport().width() // self.gridSize().width())
+            rows = max(1, self.viewport().height() // self.gridSize().height())
+        step = {KEYS.Key_Left: -1, KEYS.Key_Right: 1, KEYS.Key_Up: -columns, KEYS.Key_Down: columns,
+                KEYS.Key_PageUp: -columns * rows, KEYS.Key_PageDown: columns * rows}[key]
+        # Stay in the same column, but do go to a last row that is not full
+        while abs(step) > columns and not 0 <= row + step <= last:
+            step -= columns if step > 0 else -columns
+        if row + step < 0 or row + step > last and row // columns == last // columns:
+            return row
+        return min(row + step, last)
 
     def mousePressEvent(self, event):
         """
@@ -717,9 +817,25 @@ class SlideGridList(QtWidgets.QListWidget):
 
     def mouseDoubleClickEvent(self, event):
         """
-        The same as a click, for those who click fast.
+        Go to the text of the slide. On its button or the cross it is the same as a click, for those who click fast.
         """
-        self.mousePressEvent(event)
+        row = self._row_at(event.pos())
+        is_left = event.button() == QtCore.Qt.MouseButton.LeftButton
+        if is_left and row >= 0 and not self._is_on_control(row, event.pos()):
+            self.textRequested.emit(row)
+            event.accept()
+        else:
+            self.mousePressEvent(event)
+
+    def _is_on_control(self, row, position):
+        """
+        Whether a position is on the button of a slide or on the cross of its background.
+        """
+        rect, delegate = self.visualItemRect(self.item(row)), self.itemDelegate()
+        background = self.slides[row].background
+        return delegate.has_controls() and (
+            delegate.button_rect(rect).contains(position) or
+            bool(background) and delegate.remove_rect(rect, background_name(background)).contains(position))
 
     def mouseReleaseEvent(self, event):
         """
@@ -729,13 +845,30 @@ class SlideGridList(QtWidgets.QListWidget):
 
     def keyPressEvent(self, event):
         """
-        Go to the text of the current slide with Enter.
+        Go to another slide with the arrow keys, and to the text of the current one with Enter or by typing.
         """
-        if event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter) and self.currentRow() >= 0:
-            self.slideClicked.emit(self.currentRow())
+        if event.key() in (KEYS.Key_Return, KEYS.Key_Enter) and self.currentRow() >= 0:
+            self.textRequested.emit(self.currentRow())
+            event.accept()
+        elif event.key() in SLIDE_KEYS:
+            self.slideKeyPressed.emit(event.key())
+            event.accept()
+        elif self._is_for_text(event):
+            self.textKeyPressed.emit(event)
             event.accept()
         else:
             super().keyPressEvent(event)
+
+    @staticmethod
+    def _is_for_text(event):
+        """
+        Whether a key is meant for the text. Not the space bar and Delete, as someone who is going through the slides
+        would not see what those change.
+        """
+        sequences = QtGui.QKeySequence.StandardKey
+        return any(event.matches(sequence) for sequence in (sequences.Undo, sequences.Redo, sequences.Paste)) or \
+            event.text().isprintable() and bool(event.text().strip()) and \
+            not event.modifiers() & QtCore.Qt.KeyboardModifier.AltModifier
 
     def contextMenuEvent(self, event):
         """
@@ -849,7 +982,10 @@ class SlideGrid(QtWidgets.QWidget):
         self.current_list.setObjectName('current_slide_list')
         self.list = SlideGridList(self, ratio)
         self.slideClicked = self.list.slideClicked
-        for name in ('slideClicked', 'backgroundDropped', 'menuRequested', 'removeClicked'):
+        self.list.slideKeyPressed.connect(self._on_slide_key)
+        self.current_list.slideKeyPressed.connect(self._on_slide_key)
+        self.current_list.textKeyPressed.connect(self.list.textKeyPressed)
+        for name in ('slideClicked', 'textRequested', 'backgroundDropped', 'menuRequested', 'removeClicked'):
             getattr(self.current_list, name).connect(
                 lambda _row, *values, name=name: getattr(self.list, name).emit(self.list.currentRow(), *values))
         layout.addWidget(self.current_list, 1)
@@ -886,6 +1022,24 @@ class SlideGrid(QtWidgets.QWidget):
         layout.addLayout(status)
         self.set_view(ALL_SLIDES)
 
+    def set_tags(self, get_tag):
+        """
+        Show tags on the slides.
+
+        :param get_tag: Gives the tag and its colour from a slide's label, or None for no tag
+        """
+        self.list.get_tag = self.current_list.get_tag = get_tag
+
+    def _on_slide_key(self, key):
+        """
+        Go to another slide, from either list.
+
+        :param key: One of SLIDE_KEYS
+        """
+        row = self.list.row_after_key(key)
+        if row != self.list.currentRow() and 0 <= row < self.list.count():
+            self.slideClicked.emit(row)
+
     def set_view(self, view):
         """
         :param view: ALL_SLIDES or CURRENT_SLIDE
@@ -894,6 +1048,9 @@ class SlideGrid(QtWidgets.QWidget):
         self.view_buttons[self.view].setChecked(True)
         is_current = self.view == CURRENT_SLIDE
         self.list.arrange(STRIP if is_current else GRID)
+        if not is_current and self.current_list.hasFocus():
+            # The arrow keys keep working when the large slide goes away
+            self.list.setFocus()
         self.current_list.setVisible(is_current)
         self._show_current()
         if self.list.currentItem():

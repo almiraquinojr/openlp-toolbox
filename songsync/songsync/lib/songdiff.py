@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
+from .common.verseorders import from_xml
+
 NAMESPACE = 'http://openlyrics.info/namespace/2009/song'
 NS = {'ol': NAMESPACE}
 VERSE_NAMES = {'v': 'Verse', 'c': 'Chorus', 'b': 'Bridge', 'p': 'Pre-Chorus', 'i': 'Intro', 'e': 'Ending',
@@ -47,6 +49,8 @@ class SongContent:
     title: str = ''
     verses: list = field(default_factory=list)
     verse_order: str = ''
+    # The verse order templates: the order by name
+    templates: dict = field(default_factory=dict)
     authors: list = field(default_factory=list)
     # The other details, by label: see DETAILS.
     details: dict = field(default_factory=dict)
@@ -109,6 +113,7 @@ def parse_song(xml):
     titles = root.findall('ol:properties/ol:titles/ol:title', NS)
     content.title = (titles[0].text or '').strip() if titles else ''
     content.verse_order = ' '.join((root.findtext('ol:properties/ol:verseOrder', '', NS) or '').split())
+    content.templates = {template.name: template.order for template in from_xml(xml) or []}
     content.authors = [(author.text or '').strip() for author in root.findall('ol:properties/ol:authors/ol:author', NS)]
     content.details['Alternate title'] = ', '.join((title.text or '').strip() for title in titles[1:])
     for label, path in DETAILS:
@@ -223,6 +228,8 @@ def compare_songs(left_xml, right_xml, left_name='this computer', right_name='th
         rows.extend(_line_rows(left_lines or [], right_lines or []))
     flush()
     rows.extend(_value_rows('Verse order', left.verse_order, right.verse_order))
+    for name in {**left.templates, **right.templates}:
+        rows.extend(_value_rows(f'Verse order "{name}"', left.templates.get(name, ''), right.templates.get(name, '')))
     rows.extend(_value_rows('Authors', ', '.join(left.authors), ', '.join(right.authors)))
     for label in {**left.details, **right.details}:
         rows.extend(_value_rows(label, left.details.get(label, ''), right.details.get(label, '')))

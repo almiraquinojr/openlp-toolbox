@@ -41,14 +41,25 @@ the cursor below it.
   does not fit on one slide.
 - **New sections and splits go above the line the cursor is on**, so that line starts the new section or slide. At the
   end of a line they go below it, and on an empty line right there. Backspace or Delete next to a split removes it.
+- **Lines per slide**, the button with two boxes above the lyrics, splits the whole song again, or only the section the cursor is in, into slides of
+  1, 2, 3 or 4 lines, or with each section on one slide. It replaces the splits there are, also the optional ones, but
+  never changes the lines themselves. The last slide only gets a single line when that cannot be helped: five lines with
+  4 lines per slide become 3 + 2. The new splits are like those you type, so you can change them by hand afterwards, and
+  nothing is split again until you choose it. A slide gets the background its first line had. One Ctrl+Z undoes it all.
 - **Formatting tags** are shown as styling. Bold, italic and all other tags are in the tools above
   the lyrics.
 - **Text size**: the two *A* buttons above the lyrics (Ctrl+- and Ctrl++) change the size of the text in the editor
   only, never on the slides. The size is remembered.
 - **The slides** on the right follow the cursor: the slide it is in has a blue border, and is scrolled to. Click a slide
-  to go to its text. Slides that are too long for the screen have a red border.
+  to put the cursor at its text. Slides that are too long for the screen have a red border.
+- **The arrow keys** go from slide to slide after a click on one, in both views. Enter, a double click or just typing goes
+  on in the text of that slide.
+- **The tag of the section**, such as *V1* or *C1*, is at the top left of each slide. With a theme that has its text at the
+  top it is at the bottom right. It is not on the screen.
 - **All Slides | Current Slide**, under the slides, switches between all of them in a grid, and the slide you are at as
-  large as possible with the others in a row under it. The choice is remembered. Backgrounds work the same in both.
+  large as possible with the others in a row under it. In the grid the slides are as large as fits, so they get smaller
+  when there are more. It only scrolls when they would be too small to read. The choice is remembered. Backgrounds work the
+  same in both.
 - **Capitals**: with *Apply UPPERCASE globally to all songs* on in *Settings > Songs*, the slides are in capitals and
   split as they are on the screen. The lyrics stay as you typed them.
 - **From the Preview panel** (its edit button), the panel follows the edits as you type. Live never does, and *Cancel*
@@ -57,6 +68,31 @@ the cursor below it.
 An empty line always splits the slide, so a verse that has empty lines *within* a slide gets splits there when it is
 saved from the interactive editor. A song with verse labels the editor cannot show (such as `V1a`) stays in the verse
 list.
+
+## Verse order templates
+
+A song can have more orders than its own, each with a name, such as *Short* or *Communion*. You make them in the song
+editor, in both modes, and choose one in the service.
+
+**In the song editor**, the list next to *Verse order* has *Song's Own Order* and the templates of the song:
+
+- The buttons at the end of the line make a template from the order that is shown, rename it and delete it.
+- Type the order as usual, or press the parts of the song under it. The minus button removes the last one.
+- *Save* keeps the templates and *Cancel* does not. A template with a part that is not in the lyrics cannot be saved.
+  *Save & Preview* does not save them yet.
+
+**In the service**, right-click the song and choose one under *Verse Order*. Its name is shown behind the title. Only that
+item changes: the same song can be in the service again in another order. When the song is live, it stays on the slide with
+the same words, or goes to the first slide when those are not in the new order.
+
+- The service file has what was chosen, so it opens the same on a computer without the templates.
+- When you edit a song from the service, the editor opens with the order it has there. The song's own order is in the
+  list too, but a change of that only shows in the service for songs that use it.
+- When you edit a template, the songs in the open service that use it change too. When you delete it, they go back to the
+  song's own order.
+- [SongSync](../songsync/README.md) 0.6.0 or later sends the templates to your other computers, with the song.
+- They are kept in `<data folder>/interactive_editor/verse_orders.json`, as OpenLP's database has room for one order. A
+  copy of a song made with OpenLP's *Clone* has none.
 
 ## Custom slides
 

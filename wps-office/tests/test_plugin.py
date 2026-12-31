@@ -106,13 +106,25 @@ def test_powerpoint_is_left_alone(presentations, monkeypatch, name, value):
 
 
 def test_other_systems_and_versions_disable_the_plugin(presentations, monkeypatch):
-    # GIVEN: A computer without Windows
+    # GIVEN: A computer with macOS
     monkeypatch.setattr(wpsofficeplugin, 'is_win', lambda: False)
+    monkeypatch.setattr(wpsofficeplugin, 'is_linux', lambda: False)
 
     # WHEN: The plugin is made
     # THEN: It is disabled, and OpenLP's own controller is still there
     assert WpsOfficePlugin().status == PluginStatus.Disabled
     assert presentations.controllers['Powerpoint'] is presentations.original
+
+
+def test_linux_is_supported(presentations, monkeypatch):
+    # GIVEN: A computer with Linux
+    monkeypatch.setattr(wpsofficeplugin, 'is_win', lambda: False)
+    monkeypatch.setattr(wpsofficeplugin, 'is_linux', lambda: True)
+
+    # WHEN: The plugin is made
+    # THEN: WPS is used
+    assert WpsOfficePlugin().status == PluginStatus.Active
+    assert uses_wps(presentations)
 
 
 def test_error_does_not_stop_openlp(presentations, monkeypatch):

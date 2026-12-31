@@ -150,7 +150,7 @@ Name: "songselect"; Description: "SongSelect in Your Browser {#SongSelectVersion
 Name: "interactiveeditor"; Description: "Interactive Editor {#EditorVersion} - edit songs and custom slides next to how they look"; Types: custom
 Name: "songsync"; Description: "SongSync {#SongSyncVersion} - keep songs the same on several computers"; Types: custom
 Name: "wpsoffice"; Description: "WPS Office {#WpsOfficeVersion} - show presentations with WPS Office"; Types: custom
-Name: "serviceautomation"; Description: "Service Automation {#ServiceAutomationVersion} - start items at a time or after another one, and a countdown"; Types: custom
+Name: "serviceautomation"; Description: "Service Automation {#ServiceAutomationVersion} - start items at a time or after another one, switch OBS scenes, and a countdown"; Types: custom
 Name: "tweaks"; Description: "Tweaks {#TweaksVersion} - small corrections of OpenLP, to choose from"; Types: custom
 Name: "stagedesigner"; Description: "Stage Designer {#StageDesignerVersion} - make stage views for the band, the speaker or a stream"; Types: custom
 Name: "themedesigner"; Description: "Theme Designer {#ThemeDesignerVersion} - make themes on a canvas, as they will be on the screen"; Types: custom
@@ -194,7 +194,8 @@ Type: dirifempty; Name: "{app}\plugins\pluginupdates"
 Source: "{#SongSelectSource}\*"; DestDir: "{app}\plugins\songselect"; Components: songselect; Check: RemovesCode('songselect'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#EditorSource}\*"; DestDir: "{app}\plugins\interactiveeditor"; Components: interactiveeditor; Check: RemovesCode('interactiveeditor'); Excludes: "__pycache__,*.pyc,\lib\common"; Flags: recursesubdirs ignoreversion
 Source: "{#CommonSource}\*"; DestDir: "{app}\plugins\interactiveeditor\lib\common"; Components: interactiveeditor; Check: RemovesCode('interactiveeditor'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
-Source: "{#SongSyncSource}\*"; DestDir: "{app}\plugins\songsync"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
+Source: "{#SongSyncSource}\*"; DestDir: "{app}\plugins\songsync"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc,\lib\common"; Flags: recursesubdirs ignoreversion
+Source: "{#CommonSource}\*"; DestDir: "{app}\plugins\songsync\lib\common"; Components: songsync; Check: RemovesCode('songsync'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#WpsOfficeSource}\*"; DestDir: "{app}\plugins\wpsoffice"; Components: wpsoffice; Check: RemovesCode('wpsoffice'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#ServiceAutomationSource}\*"; DestDir: "{app}\plugins\serviceautomation"; Components: serviceautomation; Check: RemovesCode('serviceautomation'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#TweaksSource}\*"; DestDir: "{app}\plugins\tweaks"; Components: tweaks; Check: RemovesCode('tweaks'); Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs ignoreversion

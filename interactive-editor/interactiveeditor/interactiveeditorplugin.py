@@ -43,7 +43,7 @@ from openlp.core.version import get_version
 
 log = logging.getLogger(__name__)
 
-__version__ = '0.4.1'
+__version__ = '0.5.0'
 
 # The 3.1.x releases whose editors this plugin was written for: 3.1.7 and later
 SUPPORTED_SERIES = (3, 1)
@@ -131,6 +131,11 @@ def install_editors():
             install_slide_backgrounds()
         except Exception:
             log.exception('Could not install the backgrounds of slides: all slides will have that of the theme')
+        try:
+            from .lib.serviceorders import install_service_orders
+            install_service_orders()
+        except Exception:
+            log.exception('Could not install the verse order templates: songs will have their own order')
     return any(installed)
 
 
@@ -145,6 +150,7 @@ class InteractiveEditorPlugin(Plugin):
         super().__init__('interactive_editor', version=__version__)
         self.weight = -4
         self.is_installed = install_editors()
+        self.verse_order_menu = None
         try:
             from .lib.icons import editor_icon
             self.icon_path = editor_icon('interactive_edit')
@@ -163,10 +169,25 @@ class InteractiveEditorPlugin(Plugin):
         """
         return self.is_installed
 
+    def initialise(self):
+        """
+        Called when OpenLP starts and when the plugin is made active.
+        """
+        super().initialise()
+        if self.verse_order_menu is None:
+            try:
+                from .lib.serviceorders import VerseOrderMenu
+                self.verse_order_menu = VerseOrderMenu()
+            except Exception:
+                log.exception('Could not add the verse orders to the menu of the service')
+
     def finalise(self):
         """
         Called when the plugin is made inactive and when OpenLP closes.
         """
+        if self.verse_order_menu is not None:
+            self.verse_order_menu.remove()
+            self.verse_order_menu = None
         try:
             from .lib.slidebackgrounds import stop_videos
             stop_videos()
@@ -181,7 +202,8 @@ class InteractiveEditorPlugin(Plugin):
         """
         return translate('InteractiveEditorPlugin', '<strong>Interactive Editor</strong><br />Adds an interactive '
                          'mode to the editors of songs and custom slides: all text at once, next to the slides it '
-                         'makes, which can each have a background of their own.')
+                         'makes, which can each have a background of their own. Songs can have more than one '
+                         'verse order, to choose from in the service.')
 
     def set_plugin_text_strings(self):
         """

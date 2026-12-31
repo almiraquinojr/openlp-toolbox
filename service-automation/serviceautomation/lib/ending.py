@@ -26,9 +26,15 @@ import uuid
 
 from openlp.core.lib.serviceitem import ServiceItem
 
+from .actions import KEY as ACTIONS_KEY
+from .actions import get_actions, load_actions, set_actions
+from .actionsitem import KEY as ACTIONS_ITEM_KEY
+from .actionsitem import is_actions_item, mark_actions_item
 from .clock import is_time
 from .countdown import KEY as COUNTDOWN_KEY
 from .countdown import Countdown, get_countdown, set_countdown, use_own_theme
+from .sections import KEY as SECTION_KEY
+from .sections import Section, get_heading, keepers, set_heading
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +57,8 @@ class Action:
 
 
 MEDIA_ACTIONS = [Action.Nothing, Action.Next, Action.Item, Action.Again]
+# For an item that only does actions, when those are done
+ACTIONS_ITEM_ACTIONS = [Action.Nothing, Action.Next, Action.Item]
 SLIDE_ACTIONS = [Action.Nothing, Action.Next, Action.Item, Action.Blank, Action.Theme]
 
 
@@ -99,6 +107,8 @@ def actions_for(item):
 
     :param item: The ``ServiceItem``.
     """
+    if is_actions_item(item):
+        return ACTIONS_ITEM_ACTIONS
     if item.is_media():
         return MEDIA_ACTIONS
     if item.is_text() or item.is_image():
@@ -110,7 +120,7 @@ def has_own_end(item):
     """
     Whether an item ends by itself. Others end when their last slide was shown long enough.
     """
-    return item.is_media() or get_countdown(item) is not None
+    return item.is_media() or is_actions_item(item) or get_countdown(item) is not None
 
 
 def get_ending(item):
@@ -146,8 +156,8 @@ def set_start(item, start):
 
 def keep_in_service_files():
     """
-    Have service items save and load their ending, start and countdown, and keep the first two when they are edited.
-    This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
+    Have service items save and load their ending, start, actions, section and countdown, and keep all but the last when
+    they are edited. This stays when the plugin is set to inactive, or saving a service would lose what was chosen.
     """
     if hasattr(ServiceItem.get_service_repr, KEY):
         return
@@ -155,14 +165,22 @@ def keep_in_service_files():
     original_merge, original_update_theme = ServiceItem.merge, ServiceItem.update_theme
 
     def get_service_repr(self, lite_save):
+        for keeper in keepers:
+            keeper.pass_on()
         data = original_save(self, lite_save)
         ending = get_ending(self)
         if ending is not None:
             data['header'][KEY] = ending.to_dict()
         if get_start(self) is not None:
             data['header'][START_KEY] = get_start(self)
+        if get_actions(self):
+            data['header'][ACTIONS_KEY] = [action.to_dict() for action in get_actions(self)]
+        if is_actions_item(self):
+            data['header'][ACTIONS_ITEM_KEY] = True
         if get_countdown(self) is not None:
             data['header'][COUNTDOWN_KEY] = get_countdown(self).to_dict()
+        if get_heading(self) is not None:
+            data['header'][SECTION_KEY] = get_heading(self).to_dict()
         return data
 
     def set_from_service(self, service_item, *args, **kwargs):
@@ -170,7 +188,10 @@ def keep_in_service_files():
         header = service_item['serviceitem']['header']
         setattr(self, KEY, Ending.from_dict(header.get(KEY)))
         set_start(self, header.get(START_KEY))
+        set_actions(self, load_actions(header.get(ACTIONS_KEY)))
+        set_heading(self, Section.from_dict(header.get(SECTION_KEY)))
         if self.is_text():
+            mark_actions_item(self, header.get(ACTIONS_ITEM_KEY))
             set_countdown(self, Countdown.from_dict(header.get(COUNTDOWN_KEY)))
             if get_countdown(self) is not None:
                 use_own_theme(self)
@@ -179,6 +200,8 @@ def keep_in_service_files():
         original_merge(self, other)
         setattr(self, KEY, get_ending(other))
         set_start(self, get_start(other))
+        set_actions(self, get_actions(other))
+        set_heading(self, get_heading(other))
 
     def update_theme(self, theme):
         # "Change Item Theme" in the menu of the item
