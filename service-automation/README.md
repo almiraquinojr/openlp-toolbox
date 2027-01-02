@@ -13,22 +13,70 @@ such as "We start in 05:00".
 
 To keep an overview, the items can be in **sections**, such as "Worship" and "Sermon".
 
+![Choosing when an item starts, what it does when it goes live, and what happens when it ends](docs/dialog.png)
+
+## Features
+
+- Start an item at a [time of the day](#at-a-time-of-the-day).
+- [When an item ends](#when-an-item-ends), go to the next one or any other, play it again, or blank the screen.
+- [When an item goes live](#when-an-item-goes-live), switch scenes, record and stream in OBS, show an alert, or call a web
+  address, with waits in between.
+- [Items that only do actions](#actions-as-an-item-of-the-service), while something else stays live.
+- [Templates](#templates) for actions that you use every week.
+- A [countdown](#a-countdown), until a time or for some minutes.
+- [Sections](#sections) with a name and a colour, which you can fold and move.
+- Everything is saved in the service file.
+
+**In this manual:** [Install](#install) · [Where to find it](#where-to-find-it) ·
+[Choosing for an item](#choosing-for-an-item) · [When an item ends](#when-an-item-ends) ·
+[At a time of the day](#at-a-time-of-the-day) · [When an item goes live](#when-an-item-goes-live) ·
+[Setting up OBS](#setting-up-obs) · [The stream](#the-stream) · [A countdown](#a-countdown) · [Sections](#sections) ·
+[Good to know](#good-to-know)
+
 ## Install
 
 See [the main README](../README.md#install). It needs OpenLP **3.1.7 or a later 3.1.x**; on anything else it disables
 itself.
 
-## Choosing for an item
+## Where to find it
 
-Right-click an item in the service and choose *Automation...*, or choose *Automation of the Service...* in the list of the
-*Automation* button above the service:
+**The *Automation* button** above the service has a list:
 
 ![The list of the Automation button](docs/list.png)
 
-The window has all items of the service on the left. On the right is what the selected one does: when it starts,
-what it does when it goes live, and what happens when it ends:
+| | Menu item | What it does |
+|---|---|---|
+| 1 | *Add Countdown...* | Adds a [countdown](#a-countdown) to the service. |
+| 2 | *Add Actions...* | Adds an item that [only does actions](#actions-as-an-item-of-the-service). |
+| 3 | *Add From Template* | The same, with the actions of a [template](#templates). |
+| 4 | *Automation of the Service...* | Opens [the window](#choosing-for-an-item) with what all items do. |
+
+**Right-click an item** in the service for these:
+
+![The menu of an item in the service](docs/item-menu.png)
+
+| | Menu item | What it does |
+|---|---|---|
+| 1 | *Automation...* | Opens [the window](#choosing-for-an-item) with this item selected. |
+| 2 | *Add Section Above* | Starts a [section](#sections) with this item. |
+| | *Edit Countdown...* | Only there for a [countdown](#a-countdown). |
+
+## Choosing for an item
+
+Right-click an item in the service and choose *Automation...*, or choose *Automation of the Service...* in the list of the
+*Automation* button:
 
 ![Choosing when an item starts, what it does when it goes live, and what happens when it ends](docs/dialog.png)
+
+| | | What it does |
+|---|---|---|
+| 1 | **Items** | All items of the service, with what each does in a few words. Select one to change it. |
+| 2 | **Starts: By itself at** | Starts the item at [this time](#at-a-time-of-the-day). |
+| 3 | **Add Action** | Adds something to do [when it goes live](#when-an-item-goes-live). |
+| 4 | **Templates** | Saves these actions, or adds [saved ones](#templates). |
+| 5 | **Test Now** | Does the actions at once, for real, without showing the item. |
+| 6 | **When it ends** | What happens [after it](#when-an-item-ends). |
+| 7 | **Set Up OBS...** | Connects with [OBS](#setting-up-obs). Before it is whether that works. |
 
 Nothing changes before you choose *OK*, which keeps the choices of all items.
 
@@ -91,6 +139,8 @@ One minute before the time, a notice appears above the service. *Don't Start* sk
 Under *When it goes live*, choose *Add Action*. An item can have several, which are done in their order each time it goes
 live, by hand or by itself. Choosing another slide of it, or editing it, does not do them again.
 
+![The actions to choose from](docs/add-action.png)
+
 | Action | What it does |
 |---|---|
 | Switch OBS scene | Shows another scene in OBS, such as the camera during the sermon. |
@@ -143,8 +193,11 @@ A computer without the plugin has an empty custom slide there.
 ### Templates
 
 To use the same actions again, also in other services, choose *Templates > Save as Template...* in the *Automation* window.
-It saves the actions and waits of the selected item, not when it starts or what happens after it. There are two ways to
-use a template:
+It saves the actions and waits of the selected item, not when it starts or what happens after it.
+
+![The name of a template](docs/save-template.png)
+
+There are two ways to use a template:
 
 - *Templates* in the window adds its actions to those of the selected item.
 - *Add From Template* in the list of the *Automation* button adds [an item](#actions-as-an-item-of-the-service) that does
@@ -164,6 +217,15 @@ This needs OBS 28 or later, on this computer or another one in your network. Not
    *Show Connect Info*.
 2. In the *Automation* window, choose *Set Up OBS...* and fill in the password. For OBS on another computer, also fill in
    the address of that one. Its firewall has to let OBS be reached, on port 4455.
+
+![Connecting with OBS](docs/obs-setup.png)
+
+| | | What to fill in |
+|---|---|---|
+| 1 | **Connect to OBS** | Turn it on. |
+| 2 | **Address** | `localhost` for OBS on this computer, or the address of the other one. |
+| 3 | **Port** | 4455, unless you changed it in OBS. |
+| 4 | **Password** | The one from *Show Connect Info* in OBS. |
 
 The window then offers the scenes of OBS. OpenLP stays connected, and connects again by itself when OBS is started later.
 The connection is not encrypted, so only use it in a network you trust. The address and the password are in the settings of
@@ -204,9 +266,13 @@ Choose *Add Countdown...* in the list of the *Automation* button above the servi
 
 ![Making a countdown](docs/countdown.png)
 
-- *Until* counts to a time of the day, and ends then whenever it was started. When that time is over already, it goes on
+- *Until* (1) counts to a time of the day, and ends then whenever it was started. When that time is over already, it goes on
   at once.
-- *For* takes the same time each time the item goes live.
+- *For* (2) takes the same time each time the item goes live.
+
+This is how it looks on the screen, with the theme you choose:
+
+<img src="docs/countdown-live.png" alt="A countdown on the screen" width="560">
 
 To play the opening video when it reaches zero, right-click the countdown, choose *Automation...*, and then the video
 under *When it ends*. If you choose nothing there, it stays at 00:00. It can also start by itself, under *Starts*.
@@ -218,7 +284,11 @@ the default one.
 When a countdown goes live, it always shows the screen, as *Show Presentation* does, also after a black screen or the
 desktop. You can still hide the screen after that.
 
-The stage view and the remote show the time too. *Edit Countdown...* in its menu also works while it is live; one of the kind *For* starts again then.
+The stage view and the remote show the time too. *Edit Countdown...* in its menu also works while it is live; one of the
+kind *For* starts again then.
+
+![The menu of a countdown](docs/countdown-menu.png)
+
 While the screen is blanked, the time goes on, but nothing happens at zero until you show the screen again.
 
 ## Sections

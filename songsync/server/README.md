@@ -1,7 +1,8 @@
 # SongSync server
 
 A small server for the SongSync OpenLP plugin. It implements the plugin's v1 protocol (see [API.md](API.md))
-and stores songs in SQLite in a Docker volume. It runs two ways:
+and stores songs in SQLite in a Docker volume. Its pages are shown in
+[the manual of the plugin](../README.md#the-pages-of-the-server). It runs two ways:
 
 - **[Local testing](#run)** (`compose.yaml`): plain HTTP on port 8080, with the short token `dev-token`. Port 8080 is
   open to the local network, so other computers can sync with it at `http://<this computer's IP>:8080`. To keep it

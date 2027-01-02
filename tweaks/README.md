@@ -4,6 +4,17 @@ Small corrections of OpenLP, each of which you can turn on or off.
 
 ![The Tweaks tab in OpenLP's settings](docs/settings.png)
 
+## Features
+
+| | Tweak | What it corrects |
+|---|---|---|
+| 1 | [No black screen with theme background videos](#no-black-screen-with-theme-background-videos) | The screen turns black for a moment when the background video starts again, and between songs. |
+| 2 | [No black screen when media loops](#no-black-screen-when-media-loops) | The same for videos of the *Media* plugin that loop. |
+| 3 | [Theme background videos come back after a hidden screen](#theme-background-videos-come-back-after-a-hidden-screen) | The background video stays away after a black screen or the desktop. |
+| 4 | [Edited songs and custom slides change in the service](#edited-songs-and-custom-slides-change-in-the-service) | You have to add an edited song to the service again to see the change. |
+
+All of them are on from the start.
+
 ## Install
 
 See [the main README](../README.md#install). It needs OpenLP **3.1.7 or a later 3.1.x**; on anything else it disables
@@ -11,8 +22,14 @@ itself.
 
 ## Use
 
-Choose the tweaks in *Settings > Configure OpenLP > Tweaks*. OpenLP does not have to be restarted. Setting the plugin to
-*Inactive* in *Settings > Manage Plugins* turns all of them off.
+1. Choose *Settings > Configure OpenLP...*
+
+   ![Configure OpenLP in the Settings menu](docs/menu.png)
+
+2. Choose *Tweaks* in the list at the left, and tick the ones you want. *Learn more* opens the part of this page about it.
+3. Press *OK*. OpenLP does not have to be restarted.
+
+Setting the plugin to *Inactive* in *Settings > Manage Plugins* turns all of them off.
 
 ### No black screen with theme background videos
 
