@@ -3,17 +3,95 @@
 Community plugins for OpenLP 3.1.7 or a later 3.1.x, not made by the OpenLP team. They install next to an official OpenLP
 build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP Plugins* before.
 
-| Plugin | What it does |
-|--------|--------------|
-| [SongSelect in Your Browser](songselect/README.md) | Imports songs from CCLI SongSelect through your normal browser, as signing in no longer works in OpenLP 3.1.x's own window. Also helps to find the CCLI numbers your songs do not have yet. |
-| [Interactive Editor](interactive-editor/README.md) | Adds a mode to the editors of songs and custom slides with all text at once, next to the slides it makes. Each slide can have a background of its own, and each song more than one verse order, to choose from in the service. |
-| [SongSync](songsync/README.md) | Keeps the song libraries of several computers in step, through a [server](songsync/server/README.md). |
-| [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. For Windows; [Linux](wps-office/README.md#linux) is new, and installed by hand. |
-| [Service Automation](service-automation/README.md) | Starts items of the service by itself: at a time of the day, or when another one ends, such as a welcome image after a video. With a countdown, and actions for an item that goes live, such as switching the scene in OBS. The service can also have sections with a name and a colour. |
-| [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from: no black screen when a video loops, or between songs with the same background video; that video comes back after a hidden screen, and edited songs and custom slides change in the service. |
-| [Stage Designer](stage-designer/README.md) | Makes stage views on a canvas, for the band, the speaker or a stream in OBS, without code. Also sends a message or a timer to the stage, and has a code editor. |
-| [Theme Designer](theme-designer/README.md) | Makes and edits themes on a canvas that shows them as they will be on the screen. Adds areas of your own to them, such as the Bible reference, the authors, a logo or a clock. |
-| [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins, and new ones, when OpenLP starts. Comes with any of them. |
+Each plugin has a manual with pictures. Choose one to learn how to use it:
+
+| Plugin | What it does | Where you find it |
+|--------|--------------|-------------------|
+| [SongSelect in Your Browser](songselect/README.md) | Imports songs from CCLI SongSelect through your normal browser, as signing in no longer works in OpenLP 3.1.x's own window. | *File > Import > CCLI SongSelect* |
+| [Interactive Editor](interactive-editor/README.md) | Edits songs and custom slides with all text at once, next to the slides it makes. | The switch in the editor of a song |
+| [SongSync](songsync/README.md) | Keeps the song libraries of several computers in step, through a [server](songsync/server/README.md). | *Tools > Sync Songs* |
+| [WPS Office](wps-office/README.md) | Shows presentations with WPS Office, on computers without PowerPoint. For Windows; [Linux](wps-office/README.md#linux) is new, and installed by hand. | *Presentations* in the library |
+| [Service Automation](service-automation/README.md) | Has the service do things by itself: start items, switch scenes in OBS, count down. | The *Automation* button above the service |
+| [Tweaks](tweaks/README.md) | Small corrections of OpenLP, to choose from. | *Settings > Configure OpenLP > Tweaks* |
+| [Stage Designer](stage-designer/README.md) | Makes stage views on a canvas, for the band, the speaker or a stream in OBS, without code. | *Tools > Stage Designer* |
+| [Theme Designer](theme-designer/README.md) | Makes and edits themes on a canvas that shows them as they will be on the screen. | The buttons of *Themes* |
+| [Toolbox Updates](toolbox-updates/README.md) | Offers updates of these plugins, and new ones. Comes with any of them. | *Tools > Check for Toolbox Updates* |
+
+**On this page:** [Features](#features) · [Install](#install) · [Find your way](#find-your-way) ·
+[Turn a plugin on or off](#turn-a-plugin-on-or-off) · [Development](#development)
+
+## Features
+
+### [SongSelect in Your Browser](songselect/README.md)
+
+<img src="songselect/docs/import.png" alt="Importing songs that were downloaded from SongSelect" width="560">
+
+- Import several songs at once, as text or ChordPro, and see which ones you have already.
+- [Find the CCLI numbers](songselect/README.md#find-missing-ccli-numbers), copyrights and authors your songs do not have yet.
+
+### [Interactive Editor](interactive-editor/README.md)
+
+<img src="interactive-editor/docs/interactive.png" alt="The song editor in interactive mode" width="720">
+
+- See all slides of a song while you type, and split them with a key or by the
+  [number of lines](interactive-editor/README.md#lines-per-slide).
+- Give single slides an image, a video or a colour as their
+  [background](interactive-editor/README.md#backgrounds-of-single-slides).
+- Save more than one [verse order](interactive-editor/README.md#verse-order-templates) for a song, and choose one in the
+  service.
+- Edit [custom slides](interactive-editor/README.md#custom-slides) in the same way.
+
+### [SongSync](songsync/README.md)
+
+<img src="songsync/docs/review.png" alt="Reviewing the changes before they are sent" width="720">
+
+- Sync songs in both directions, and [review your changes](songsync/README.md#sync-step-by-step) before they are sent.
+- Compare both versions when a song was changed on two computers.
+- [Bring back](songsync/README.md#restore-deleted-songs) deleted songs.
+- Runs with a [server of your own](songsync/server/README.md), which shows [all changes](songsync/README.md#the-pages-of-the-server).
+
+### [WPS Office](wps-office/README.md)
+
+- Show PowerPoint and OpenDocument presentations, with their slides, notes and animations.
+- Keep your own files open in WPS at the same time.
+
+### [Service Automation](service-automation/README.md)
+
+<img src="service-automation/docs/dialog.png" alt="What an item does by itself" width="620">
+
+- Start items at a [time of the day](service-automation/README.md#at-a-time-of-the-day), or
+  [when another one ends](service-automation/README.md#when-an-item-ends), such as a welcome image after a video.
+- Switch scenes, record and stream [in OBS](service-automation/README.md#when-an-item-goes-live), show alerts and call web
+  addresses, with waits in between and templates.
+- Show a [countdown](service-automation/README.md#a-countdown).
+- Order the service in [sections](service-automation/README.md#sections) with a name and a colour.
+
+### [Tweaks](tweaks/README.md)
+
+- No black screen when a background video or a video from the library loops, or between songs with the same video.
+- Background videos come back after a hidden screen.
+- Songs and custom slides that you edit change in the service at once, also when they are live.
+
+### [Stage Designer](stage-designer/README.md)
+
+<img src="stage-designer/docs/editor.png" alt="A lower third on the canvas" width="720">
+
+- Drag words, chords, clocks, timers and more where you want them, or start from a layout.
+- Open a stage on any device with an address or a QR code, or in OBS with a transparent background.
+- Send a [message and run a timer](stage-designer/README.md#message-and-timer) during the service.
+- Write [HTML, CSS and JavaScript](stage-designer/README.md#code), if you want to.
+
+### [Theme Designer](theme-designer/README.md)
+
+<img src="theme-designer/docs/areas.png" alt="A theme with areas for the Bible reference and a clock" width="720">
+
+- Move and resize the texts of a theme, and see whether they fit.
+- Add [areas of your own](theme-designer/README.md#areas-of-your-own): the Bible reference, the authors, a logo or a clock.
+
+### [Toolbox Updates](toolbox-updates/README.md)
+
+- Offers new versions once a day, and installs them when you close OpenLP.
+- Adds plugins that you do not have yet, without the installer.
 
 ## Install
 
@@ -67,6 +145,48 @@ folder into OpenLP's community plugins folder:
 
 This is always the OS data folder, even when the data location was moved in *Settings > Advanced* or OpenLP runs in
 portable mode.
+
+## Find your way
+
+This is where the plugins are in OpenLP. You only have those that you installed.
+
+![OpenLP with the places of the plugins](docs/where-to-find.png)
+
+| | Where | Plugin |
+|---|---|---|
+| 1 | *File > Import* has *CCLI SongSelect* | [SongSelect in Your Browser](songselect/README.md#import-songs) |
+| 2 | The *Tools* menu | See below |
+| 3 | *Settings > Configure OpenLP* has *SongSync* and *Tweaks* | [SongSync](songsync/README.md#settings), [Tweaks](tweaks/README.md#use) |
+| 4 | Edit a song, and choose *Interactive* in its editor. For custom slides too | [Interactive Editor](interactive-editor/README.md#songs) |
+| 5 | The sync button of the songs | [SongSync](songsync/README.md#sync-step-by-step) |
+| 6 | The *Automation* button | [Service Automation](service-automation/README.md#where-to-find-it) |
+| 7 | Right-click an item in the service | [Service Automation](service-automation/README.md#where-to-find-it), and [Verse Order](interactive-editor/README.md#choose-one-in-the-service) of the Interactive Editor |
+| 8 | Make or edit a theme, and choose *Canvas* | [Theme Designer](theme-designer/README.md#where-to-find-it) |
+
+**The *Tools* menu:**
+
+![The Tools menu with the items of the plugins](docs/tools-menu.png)
+
+| | Menu item | What it does | Plugin |
+|---|---|---|---|
+| 1 | *Songs > Find Missing CCLI Numbers...* | Looks up the numbers your songs do not have yet. | [SongSelect in Your Browser](songselect/README.md#find-missing-ccli-numbers) |
+| 2 | *Sync Songs* | Syncs the songs with the server. | [SongSync](songsync/README.md#sync-step-by-step) |
+| 3 | *Restore Deleted Songs...* | Brings back songs that were deleted on any computer. | [SongSync](songsync/README.md#restore-deleted-songs) |
+| 4 | *Stage Designer...* | Makes and edits stage views. | [Stage Designer](stage-designer/README.md#the-list-of-stages) |
+| 5 | *Stage Control...* | Sends a message to the stage, and runs the timer. | [Stage Designer](stage-designer/README.md#message-and-timer) |
+| 6 | *Check for Toolbox Updates...* | Updates the plugins, and adds new ones. | [Toolbox Updates](toolbox-updates/README.md#use) |
+
+## Turn a plugin on or off
+
+A plugin is on after you install it. To turn it off without removing it:
+
+1. Choose *Settings > Manage Plugins*.
+
+   ![Manage Plugins in the Settings menu](docs/settings-menu.png)
+
+2. Choose the plugin (1), and untick *Active* (2). What it does is described below that.
+
+   ![The window with all plugins](docs/manage-plugins.png)
 
 ## Development
 

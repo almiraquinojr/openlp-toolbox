@@ -8,19 +8,43 @@ It was called *Plugin Updates* before. The installers remove that one. If you in
 
 ![The Toolbox Updates window](docs/updates.png)
 
+## Features
+
+- Looks for new versions once a day, when OpenLP starts.
+- Updates all plugins at once. They are installed when you close OpenLP, never during a service.
+- Adds plugins that you do not have yet, without the installer.
+- Backs up your songs first, and keeps the version before, to [go back](#going-back).
+
 ## Install
 
 See [the main README](../README.md#install). The plugin is active from the first start. The plugins need OpenLP
 **3.1.7 or a later 3.1.x**; on any other version nothing is offered.
+
+## Where to find it
+
+*Tools > Check for Toolbox Updates...* opens the window at any time:
+
+![Check for Toolbox Updates in the Tools menu](docs/menu.png)
 
 ## Use
 
 Once a day, when OpenLP starts, it looks for new versions of the installed plugins, and for plugins you do not have. If
 there are any, a window lists them:
 
-- **Update** downloads the new versions. They are installed when you close OpenLP, and in use the next time it starts.
-- Under *More plugins you can add*, tick the ones you want. The button then says **Install**, or **Update and Install**.
-- **Later** changes nothing. You are asked again the next day.
+![The Toolbox Updates window](docs/updates.png)
+
+| | | What it does |
+|---|---|---|
+| 1 | **Your plugins** | The version you have, and the new one if there is one. |
+| 2 | **More plugins you can add** | Tick the ones you want. |
+| 3 | **Look for updates once a day** | Untick it to only look when you open this window yourself. |
+| 4 | **Update** | Downloads the new versions. With ticked plugins it says **Install**, or **Update and Install**. |
+| 5 | **Later** | Changes nothing. You are asked again the next day. |
+
+After the download, the window says what is ready. It is installed when you close OpenLP, and in use the next time it
+starts:
+
+![The downloads are ready](docs/downloaded.png)
 
 The window opens by itself only once for a plugin that you do not have. You can still add it later:
 *Tools > Check for Toolbox Updates...* opens the window at any time. To stop the daily check, untick it in that window. To stop the

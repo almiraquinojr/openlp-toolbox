@@ -3,20 +3,50 @@
 Shows presentations with WPS Office, on Windows computers without Microsoft PowerPoint and on Linux: slides with their pictures,
 titles and notes in OpenLP, animations, blanking and showing the desktop.
 
+![WPS Office in the settings of Presentations](docs/settings.png)
+
+## Features
+
+- Shows `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.pptm` and `.odp` files with WPS Office.
+- The slides are in OpenLP with their pictures, titles and notes, and you go through them as with any other item.
+- Animations, a black screen and *Show Desktop* work.
+- Your own files stay open in WPS. OpenLP by itself closes them.
+- The *Live* panel follows the show, also when you use a clicker.
+
+**In this manual:** [Install](#install) · [Set it up](#set-it-up) · [Use](#use) · [Linux](#linux) ·
+[Why a plugin](#why-a-plugin)
+
 ## Install
 
 See [the main README](../README.md#install). It needs Windows or [Linux](#linux), WPS Office and OpenLP **3.1.7 or a later
 3.1.x**; on anything else it disables itself.
 
-Then set *Presentations* to *Active* in *Settings > Manage Plugins*, if it is not yet. *WPS Office* takes the place of
-*Powerpoint* in *Settings > Configure OpenLP > Presentations*, and the *PowerPoint options* there apply to it.
+## Set it up
+
+1. In *Settings > Manage Plugins*, choose *Presentation* (1) and tick *Active* (2), if it is not yet:
+
+   ![Presentation in Manage Plugins](docs/manage-plugins.png)
+
+2. In *Settings > Configure OpenLP > Presentations*, *WPS Office* (1) is in the place of *Powerpoint*. Leave it ticked. The
+   *PowerPoint options* (2) apply to it:
+
+   ![WPS Office in the settings of Presentations](docs/settings.png)
 
 If Microsoft PowerPoint is installed too, OpenLP keeps using that. The exception is when WPS Office was set to open
 PowerPoint's files in a way that also takes over PowerPoint's name for other programs: then WPS is used.
 
 ## Use
 
-As with PowerPoint: add `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.pptm` or `.odp` files to *Presentations* in the library.
+As with PowerPoint:
+
+1. Open *Presentations* in the library, and add your files with the first button, or drop them there.
+
+   ![Presentations in the library](docs/library.png)
+
+2. Add a presentation to the service with the *+* button, or show it at once with *Go Live*.
+3. Go through the slides in the *Live* panel, with the arrow keys or with a clicker.
+
+Good to know:
 
 - WPS Office is started in the background with OpenLP, which takes a few seconds.
 - You can have your own files open in WPS at the same time. OpenLP does not close them, or WPS while you use it. But do

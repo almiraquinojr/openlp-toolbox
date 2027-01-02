@@ -1,14 +1,24 @@
 # SongSync – community plugin for OpenLP 3.1.7 or a later 3.1.x
 
-| Folder      | What it is                                                     |
-|-------------|----------------------------------------------------------------|
-| `songsync/` | The plugin. This folder is what gets copied into OpenLP.        |
-| `server/`   | A Docker server implementing the sync protocol, for local tests or the internet. |
-| `tests/`    | Tests, run against an OpenLP 3.1.7 checkout.                   |
-
 Keeps OpenLP song libraries on several computers in step through a SongSync server. Songs travel as
 OpenLyrics XML.
 It installs next to an official OpenLP build: you copy a folder, nothing in OpenLP is modified or rebuilt.
+
+![What a sync received and sent](docs/log.png)
+
+## Features
+
+- Two-way sync of all songs, with one menu item or button.
+- Look at each change you made before it is sent: send it, keep it for later, or undo it.
+- When a song was changed on two computers, compare both versions and choose one, or keep both.
+- Deleted songs are deleted everywhere, and can be brought back.
+- Offers to sync when OpenLP starts and closes, only when there is something to sync.
+- Sends the [verse order templates](../interactive-editor/README.md#verse-order-templates) of the Interactive Editor too.
+- A [server of your own](server/README.md), with pages that show all songs, every change, and the computers that may sync.
+
+**In this manual:** [Requirements](#requirements) · [Install](#install) · [Where to find it](#where-to-find-it) ·
+[Settings](#settings) · [Sync step by step](#sync-step-by-step) · [Restore deleted songs](#restore-deleted-songs) ·
+[The pages of the server](#the-pages-of-the-server) · [How syncing works](#how-syncing-works) · [Notes](#notes)
 
 ## Requirements
 
@@ -25,6 +35,19 @@ It installs next to an official OpenLP build: you copy a folder, nothing in Open
 2. Start OpenLP. In *Settings > Configure OpenLP > SongSync*, enter a name for this computer, the server URL and the API
    token (see [Settings](#settings)). Wait for *Status* to show a green *Connected*.
 3. Run *Tools > Sync Songs*, or press the sync button in the Songs toolbar.
+
+## Where to find it
+
+![Sync Songs and Restore Deleted Songs in the Tools menu](docs/menu.png)
+
+| | Menu item | What it does |
+|---|---|---|
+| 1 | *Tools > Sync Songs* | [Syncs](#sync-step-by-step) the songs with the server. |
+| 2 | *Tools > Restore Deleted Songs...* | [Brings back](#restore-deleted-songs) songs that were deleted on any computer. |
+
+The button (1) in the toolbar of the songs does the same as *Sync Songs*:
+
+![The sync button above the songs](docs/toolbar.png)
 
 ## Update
 
@@ -43,14 +66,16 @@ them on the server and the other computers.
 
 *Settings > Configure OpenLP > SongSync*:
 
-| Setting | What it does |
-|---------|--------------|
-| **This computer** | The name the server and other computers show next to the songs this computer sends, such as Church, Home or Office. Left empty, the computer's host name is used. |
-| **Server URL** | The SongSync server, such as `https://songs.example.org`. A plain `http://` address to a server outside this computer and the local network shows a warning: the token and the songs would cross the internet unencrypted. |
-| **API token** | Sent with every request except `/health`, as `Authorization: Bearer <token>`. Either the server's shared token or this computer's own token from the server's admin pages (see [server/README.md](server/README.md#computer-tokens)). |
-| **Status** | Whether the server is up and accepts the token, for the URL and token as typed (before they are saved). |
-| **Last sync** | When this computer last synced. |
-| **When OpenLP starts / closes** | The [checks when OpenLP starts and closes](#how-syncing-works). Both are on by default. |
+![The settings of SongSync](docs/settings.png)
+
+| | Setting | What it does |
+|---|---------|--------------|
+| 1 | **This computer** | The name the server and other computers show next to the songs this computer sends, such as Church, Home or Office. Left empty, the computer's host name is used. |
+| 2 | **Server URL** | The SongSync server, such as `https://songs.example.org`. A plain `http://` address to a server outside this computer and the local network shows a warning: the token and the songs would cross the internet unencrypted. |
+| 3 | **API token** | Sent with every request except `/health`, as `Authorization: Bearer <token>`. Either the server's shared token or this computer's own token from the server's admin pages (see [server/README.md](server/README.md#computer-tokens)). |
+| 4 | **Status** | Whether the server is up and accepts the token, for the URL and token as typed (before they are saved). |
+| 5 | **Last sync** | When this computer last synced. |
+| 6 | **When OpenLP starts / closes** | The [checks when OpenLP starts and closes](#how-syncing-works). Both are on by default. |
 
 *Status* is checked when the tab opens, about a second after you stop typing in the URL or token, and when you
 press *Check*. The check runs in the background, so the settings stay usable while a server out of reach times
@@ -62,6 +87,84 @@ out (after 5 seconds). Hover over the status to see the error.
 | 🟠 Server is up, API token rejected | The server answers `/health`, but refuses the token (HTTP 401 or 403). Check the token. |
 | 🔴 Server not reachable | No answer, or not a SongSync server (for example `/health` is missing). Check the URL and that the server is running. |
 | ⚪ No server URL set / Checking… | Nothing to check yet, or a check is under way. |
+
+## Sync step by step
+
+**1. Start.** Choose *Tools > Sync Songs* or press the sync button. You can also answer *Yes* when OpenLP starts and other
+computers changed songs:
+
+![The question when OpenLP starts](docs/on-start.png)
+
+or *Sync* when you close OpenLP. *Cancel* keeps OpenLP open:
+
+![The question when OpenLP closes](docs/on-close.png)
+
+**2. Wait** while it receives the changes of the other computers:
+
+![The progress of a sync](docs/progress.png)
+
+**3. Review** what this computer is about to send. This window only opens when you changed something:
+
+![Reviewing your changes](docs/review.png)
+
+| | | What it does |
+|---|---|---|
+| 1 | **Change** | Whether the song is new, edited or deleted here. |
+| 2 | **What to do** | For each song: send it (green arrow), don't send it yet (yellow clock), or discard the change (red arrow). The same icons after *All songs* choose for all of them. |
+| 3 | **The two versions** | Of the selected song: the server's at the left, yours at the right. Changed lines are red and green. |
+| 4 | **Send** | Does what you chose. |
+
+**4. Read the result.** It lists each song that was received, sent or deleted, with the computer that changed it:
+
+![What a sync received and sent](docs/log.png)
+
+| | | What it does |
+|---|---|---|
+| 1 | **Tabs** | Show all songs, or only those received, sent or in conflict. |
+| 2 | **The list** | What happened to each song. |
+| 3 | **Copy Log** | Copies the list as text, such as for an e-mail. |
+| 4 | **Resolve Conflicts...** | Only there when a song was changed on two computers. |
+
+**5. Resolve conflicts**, if there are any:
+
+![Choosing between two versions of a song](docs/conflict.png)
+
+| | | What it does |
+|---|---|---|
+| 1 | **Conflict** | Which song it is, and how many there are. |
+| 2 | **Church's version (this computer)** | Keeps yours, on every computer. |
+| 3 | **Home's version** | Keeps the one of the other computer. |
+| 4 | **Both, as two separate songs** | Keeps both, with the computer's name in the title of yours. |
+| 5 | **Decide Later** | Changes nothing. The next sync asks again. |
+| 6 | **Apply** | Does what you chose, at once. |
+
+## Restore deleted songs
+
+*Tools > Restore Deleted Songs...* lists the songs that were deleted on any computer. Select one or more (1) and press
+*Restore* (2). They are back here at once, and on the other computers at their next sync.
+
+![The songs that were deleted](docs/restore.png)
+
+## The pages of the server
+
+The [server in this repository](server/README.md) has pages for your browser, at the address of the server.
+
+**Songs** has all songs, and which computer sent each last:
+
+![The Songs page](docs/server-songs.png)
+
+**Changes** has what each computer changed, newest first. Open an edited song to see its lines:
+
+![The Changes page](docs/server-changes.png)
+
+**Computers** gives each computer a token of its own, and takes it away again with *Revoke*, such as for a laptop that was
+lost. It is at `/admin`, when the server has an [admin password](server/README.md#computer-tokens):
+
+![The Computers page](docs/server-computers.png)
+
+After *Add computer*, copy the token into *API token* in the settings of that computer. It is shown only once:
+
+![The token of a new computer](docs/server-token.png)
 
 ## How syncing works
 
@@ -147,6 +250,12 @@ the rules for conflicts and deletions, and what a server must do to keep the son
 - To test against a local server, see [server/README.md](server/README.md).
 
 ## Development
+
+| Folder      | What it is                                                     |
+|-------------|----------------------------------------------------------------|
+| `songsync/` | The plugin. This folder is what gets copied into OpenLP.        |
+| `server/`   | A Docker server implementing the sync protocol, for local tests or the internet. |
+| `tests/`    | Tests, run against an OpenLP 3.1.7 checkout.                   |
 
 Set up the environment and run the tests as described in [the main README](../README.md#development).
 
