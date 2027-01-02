@@ -1,7 +1,7 @@
 # OpenLP Toolbox
 
 Community plugins for OpenLP 3.1.7 or a later 3.1.x, not made by the OpenLP team. They install next to an official OpenLP
-build: nothing in OpenLP is modified or rebuilt. This project was called *OpenLP Plugins* before.
+build: nothing in OpenLP is modified or rebuilt.
 
 Each plugin has a manual with pictures. Choose one to learn how to use it:
 
